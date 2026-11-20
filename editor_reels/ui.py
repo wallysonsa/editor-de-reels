@@ -1,0 +1,936 @@
+"""Interface do Editor de Reels (Tkinter)."""
+from __future__ import annotations
+
+import os
+import queue
+import threading
+import time
+import tkinter as tk
+from pathlib import Path
+from tkinter import colorchooser, filedialog, messagebox, ttk
+
+from . import captions, config, estilo, media, memory, pipeline, planner, preview
+
+BG = "#121418"       # fundo
+PANEL = "#191c22"    # painéis
+CARD = "#21252d"     # campos e linhas
+LINE = "#2d323c"
+FG = "#eef0f3"
+MUTED = "#8b93a1"
+ACC = "#e23b4e"      # ação principal
+OK = "#36c07a"
+WARN = "#e8a33d"
+
+PREV_W, PREV_H = 212, 377      # previa do card, na proporcao 9:16
+
+STEPS = [("1", "Pasta dos brutos"), ("2", "Analisar e planejar"), ("3", "Revisar"), ("4", "Renderizar")]
+
+
+def _claro(hexa: str) -> bool:
+    """Cor clara demais para texto branco (luminancia relativa acima de 0,6)."""
+    try:
+        h = hexa.lstrip("#")
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except Exception:
+        return False
+    f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) > 0.6
+
+
+def human(sec: float) -> str:
+    m, s = divmod(int(sec), 60)
+    return f"{m}m {s:02d}s" if m else f"{s}s"
+
+
+class App(tk.Tk):
+    def __init__(self):
+        super().__init__()
+        self.title("Editor de Reels")
+        self.geometry("1280x820")
+        self.minsize(1120, 700)
+        self.configure(bg=BG)
+        self.q: queue.Queue = queue.Queue()
+        self.job: pipeline.Job | None = None
+        self.folder: Path | None = None
+        self.edits = 0
+        self.step = 0
+        self.t_start = None
+        self.preview = preview.PreviewEngine()
+        self._img = None
+        self._style()
+        self._build()
+        self.protocol("WM_DELETE_WINDOW", self._close)
+        self.after(80, self._pump)
+        self._refresh_recent()
+
+    def _close(self):
+        self.preview.close()
+        self.destroy()
+
+    # ------------------------------------------------------------------ estilo
+    def _style(self):
+        s = ttk.Style(self)
+        s.theme_use("clam")
+        s.configure(".", background=BG, foreground=FG, borderwidth=0, focuscolor=BG)
+        for n, bg in (("TFrame", BG), ("Panel.TFrame", PANEL), ("Card.TFrame", CARD)):
+            s.configure(n, background=bg)
+        s.configure("TLabel", background=BG, foreground=FG, font=("Segoe UI", 10))
+        s.configure("Panel.TLabel", background=PANEL, foreground=FG)
+        s.configure("H1.TLabel", font=("Segoe UI Semibold", 18))
+        s.configure("H2.TLabel", font=("Segoe UI Semibold", 11), background=PANEL)
+        s.configure("Muted.TLabel", foreground=MUTED, font=("Segoe UI", 9))
+        s.configure("MutedP.TLabel", foreground=MUTED, background=PANEL, font=("Segoe UI", 9))
+        s.configure("Big.TLabel", background=PANEL, font=("Segoe UI Semibold", 15))
+        s.configure("TButton", background="#2b313b", foreground=FG, padding=(14, 9), font=("Segoe UI", 10))
+        s.map("TButton", background=[("active", "#39404c"), ("disabled", "#1d2127")],
+              foreground=[("disabled", "#5c636e")])
+        s.configure("Accent.TButton", background=ACC, font=("Segoe UI Semibold", 10))
+        s.map("Accent.TButton", background=[("active", "#c7303f"), ("disabled", "#43222a")])
+        s.configure("Ghost.TButton", background=PANEL, padding=(10, 7), font=("Segoe UI", 9))
+        s.map("Ghost.TButton", background=[("active", CARD)])
+        s.configure("TNotebook", background=BG, borderwidth=0, tabmargins=0)
+        s.configure("TNotebook.Tab", background=BG, foreground=MUTED, padding=(20, 11), font=("Segoe UI", 10))
+        s.map("TNotebook.Tab", background=[("selected", PANEL)], foreground=[("selected", FG)])
+        s.configure("TProgressbar", background=ACC, troughcolor="#23272e", borderwidth=0, thickness=5)
+        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG, rowheight=28, borderwidth=0)
+        s.configure("Treeview.Heading", background="#242932", foreground=MUTED, font=("Segoe UI", 9), padding=(8, 7))
+        s.map("Treeview", background=[("selected", "#334055")], foreground=[("selected", FG)])
+        s.configure("TCheckbutton", background=BG, foreground=FG, font=("Segoe UI", 10))
+        s.map("TCheckbutton", background=[("active", BG)])
+        s.configure("TEntry", fieldbackground=CARD, foreground=FG, insertcolor=FG, padding=7)
+        s.configure("TCombobox", fieldbackground=CARD, background=CARD, foreground=FG, padding=6, arrowcolor=MUTED)
+        s.configure("Vertical.TScrollbar", background=CARD, troughcolor=BG, arrowcolor=MUTED)
+
+    # ------------------------------------------------------------------ layout
+    def _build(self):
+        head = ttk.Frame(self, padding=(22, 18, 22, 10))
+        head.pack(fill="x")
+        ttk.Label(head, text="Editor de Reels", style="H1.TLabel").pack(side="left")
+        self.lbl_job = ttk.Label(head, text="", style="Muted.TLabel")
+        self.lbl_job.pack(side="left", padx=14)
+        self.btn_open = ttk.Button(head, text="Abrir pasta do resultado", command=self.open_out, state="disabled")
+        self.btn_open.pack(side="right")
+        self.btn_play = ttk.Button(head, text="▶ Ver vídeo", command=self.play, state="disabled")
+        self.btn_play.pack(side="right", padx=8)
+
+        body = ttk.Frame(self, padding=(22, 0, 22, 0))
+        body.pack(fill="both", expand=True)
+        side = ttk.Frame(body, style="Panel.TFrame", padding=16, width=268)
+        side.pack(side="left", fill="y")
+        side.pack_propagate(False)
+        self._build_side(side)
+
+        right = ttk.Frame(body, padding=(16, 0, 0, 0))
+        right.pack(side="left", fill="both", expand=True)
+        self.nb = ttk.Notebook(right)
+        self.nb.pack(fill="both", expand=True)
+        self.tab_seq = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
+        self.tab_cards = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
+        self.tab_leg = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
+        self.tab_log = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
+        self.nb.add(self.tab_seq, text="  Sequência  ")
+        self.nb.add(self.tab_cards, text="  Cards  ")
+        self.nb.add(self.tab_leg, text="  Legendas  ")
+        self.nb.add(self.tab_log, text="  Registro  ")
+        self._build_seq()
+        self._build_cards()
+        self._build_legendas()
+        self.txt = tk.Text(self.tab_log, bg=PANEL, fg=FG, bd=0, insertbackground=FG,
+                           font=("Consolas", 9), wrap="word", padx=8, pady=8)
+        self.txt.pack(fill="both", expand=True)
+
+        foot = ttk.Frame(self, padding=(22, 10, 22, 14))
+        foot.pack(fill="x")
+        self.pb = ttk.Progressbar(foot, mode="determinate", maximum=100)
+        self.pb.pack(fill="x")
+        row = ttk.Frame(foot)
+        row.pack(fill="x", pady=(6, 0))
+        self.lbl_st = ttk.Label(row, text="Escolha a pasta com os takes brutos.", style="Muted.TLabel")
+        self.lbl_st.pack(side="left")
+        self.lbl_eta = ttk.Label(row, text="", style="Muted.TLabel")
+        self.lbl_eta.pack(side="right")
+
+    def _build_side(self, p):
+        self.step_lbls = []
+        for i, (n, t) in enumerate(STEPS):
+            f = ttk.Frame(p, style="Panel.TFrame")
+            f.pack(fill="x", pady=3)
+            dot = tk.Canvas(f, width=22, height=22, bg=PANEL, highlightthickness=0)
+            dot.pack(side="left")
+            lab = ttk.Label(f, text=t, style="MutedP.TLabel")
+            lab.pack(side="left", padx=8)
+            self.step_lbls.append((dot, lab, n))
+        self._paint_steps()
+
+        ttk.Frame(p, height=14, style="Panel.TFrame").pack()
+        self.btn_pick = ttk.Button(p, text="Escolher pasta…", command=self.choose, style="Accent.TButton")
+        self.btn_pick.pack(fill="x", pady=3)
+
+        ttk.Frame(p, height=10, style="Panel.TFrame").pack()
+        ttk.Label(p, text="ESTILO DO VÍDEO", style="MutedP.TLabel").pack(anchor="w")
+        self.var_est = {}
+        for chave, rotulo, ajuda in estilo.OPCOES:
+            v = tk.BooleanVar(value=(chave == "produto"))
+            self.var_est[chave] = v
+            tk.Checkbutton(p, text=rotulo, variable=v, command=lambda k=chave: self._estilo_click(k),
+                           bg=PANEL, fg=FG, selectcolor=CARD, activebackground=PANEL, activeforeground=FG,
+                           bd=0, font=("Segoe UI", 10), anchor="w", highlightthickness=0).pack(fill="x", pady=(4, 0))
+            ttk.Label(p, text=ajuda, style="MutedP.TLabel", wraplength=228).pack(anchor="w", padx=22)
+
+        ttk.Frame(p, height=10, style="Panel.TFrame").pack()
+        self.var_claude = tk.BooleanVar(value=True)
+        cb = tk.Checkbutton(p, text="Usar o Claude no plano", variable=self.var_claude, bg=PANEL, fg=FG,
+                            selectcolor=CARD, activebackground=PANEL, activeforeground=FG, bd=0,
+                            font=("Segoe UI", 9), anchor="w", highlightthickness=0)
+        cb.pack(fill="x", pady=(8, 2))
+        ttk.Label(p, text="desmarcado = offline, sem tokens", style="MutedP.TLabel").pack(anchor="w", padx=22)
+        self.btn_an = ttk.Button(p, text="Analisar e planejar", command=self.run_plan, state="disabled")
+        self.btn_an.pack(fill="x", pady=(10, 3))
+        self.btn_rd = ttk.Button(p, text="Renderizar", command=self.run_render, state="disabled")
+        self.btn_rd.pack(fill="x", pady=3)
+
+        ttk.Frame(p, height=12, style="Panel.TFrame").pack()
+        box = ttk.Frame(p, style="Card.TFrame", padding=12)
+        box.pack(fill="x")
+        self.info = {}
+        for k, lab in (("estilo", "Estilo"), ("dur", "Duração"), ("cards", "Cards"), ("takes", "Trechos"),
+                       ("tok", "Tokens"), ("lufs", "Volume")):
+            r = ttk.Frame(box, style="Card.TFrame")
+            r.pack(fill="x", pady=1)
+            tk.Label(r, text=lab, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
+            v = tk.Label(r, text="—", bg=CARD, fg=FG, font=("Segoe UI Semibold", 9))
+            v.pack(side="right")
+            self.info[k] = v
+        self.pal = tk.Canvas(box, height=16, bg=CARD, highlightthickness=0)
+        self.pal.pack(fill="x", pady=(8, 0))
+
+        ttk.Frame(p, height=12, style="Panel.TFrame").pack()
+        ttk.Label(p, text="TRABALHOS RECENTES", style="MutedP.TLabel").pack(anchor="w")
+        self.recent = tk.Listbox(p, bg=CARD, fg=FG, bd=0, highlightthickness=0, font=("Segoe UI", 9),
+                                 selectbackground="#334055", activestyle="none", height=7)
+        self.recent.pack(fill="both", expand=True, pady=(4, 0))
+        self.recent.bind("<Double-1>", self.open_recent)
+        ttk.Label(p, text="clique duplo para reabrir e corrigir", style="MutedP.TLabel").pack(anchor="w", pady=(4, 0))
+
+    def _paint_steps(self):
+        for i, (dot, lab, n) in enumerate(self.step_lbls):
+            dot.delete("all")
+            done, cur = i < self.step, i == self.step
+            fill = OK if done else (ACC if cur else "#2b313b")
+            dot.create_oval(3, 3, 19, 19, fill=fill, outline="")
+            dot.create_text(11, 11, text="✓" if done else n, fill="#fff" if (done or cur) else MUTED,
+                            font=("Segoe UI Semibold", 9))
+            lab.configure(foreground=FG if (done or cur) else MUTED)
+
+    def _set_step(self, i: int):
+        self.step = i
+        self._paint_steps()
+
+    def _build_seq(self):
+        f = self.tab_seq
+        ttk.Label(f, text="Espaço (ou clique duplo) tira e devolve uma frase · clique duplo na coluna Apoio troca o B-roll",
+                  style="MutedP.TLabel").pack(anchor="w", pady=(0, 10))
+        w = ttk.Frame(f, style="Panel.TFrame")
+        w.pack(fill="both", expand=True)
+        self.tree = ttk.Treeview(w, columns=("dur", "apoio"), show="tree headings", selectmode="browse")
+        self.tree.heading("#0", text="Take / frase")
+        self.tree.heading("dur", text="Tempo")
+        self.tree.heading("apoio", text="Apoio")
+        self.tree.column("#0", width=700)
+        self.tree.column("dur", width=90, anchor="center")
+        self.tree.column("apoio", width=110, anchor="center")
+        sb = ttk.Scrollbar(w, orient="vertical", command=self.tree.yview)
+        self.tree.configure(yscrollcommand=sb.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.tree.tag_configure("off", foreground="#5c636e")
+        self.tree.tag_configure("take", background="#242932")
+        self.tree.bind("<space>", self._toggle)
+        self.tree.bind("<Double-1>", self._tree_click)
+
+    def _build_cards(self):
+        f = self.tab_cards
+        head = ttk.Frame(f, style="Panel.TFrame")
+        head.pack(fill="x", pady=(0, 10))
+        ttk.Label(head, text="Clique para ver a prévia · clique duplo para editar · espaço desliga",
+                  style="MutedP.TLabel").pack(side="left")
+        split = ttk.Frame(f, style="Panel.TFrame")
+        split.pack(fill="both", expand=True)
+        left = ttk.Frame(split, style="Panel.TFrame")
+        left.pack(side="left", fill="both", expand=True)
+        self.ctree = ttk.Treeview(left, columns=("t", "tipo", "texto"), show="headings", selectmode="browse")
+        for c, t, w_ in (("t", "Entra", 70), ("tipo", "Tipo", 90), ("texto", "Texto", 430)):
+            self.ctree.heading(c, text=t)
+            self.ctree.column(c, width=w_, anchor="w" if c == "texto" else "center")
+        sb = ttk.Scrollbar(left, orient="vertical", command=self.ctree.yview)
+        self.ctree.configure(yscrollcommand=sb.set)
+        self.ctree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.ctree.tag_configure("off", foreground="#5c636e")
+        self.ctree.bind("<<TreeviewSelect>>", self._show_preview)
+        self.ctree.bind("<Double-1>", self._edit_card)
+        self.ctree.bind("<space>", self._toggle_card)
+
+        right = ttk.Frame(split, style="Panel.TFrame", padding=(14, 0, 0, 0))
+        right.pack(side="right", fill="y")
+        self.canvas = tk.Canvas(right, width=PREV_W, height=PREV_H, bg=CARD, highlightthickness=0)
+        self.canvas.pack()
+        self.lbl_prev = ttk.Label(right, text="selecione um card", style="MutedP.TLabel", wraplength=PREV_W)
+        self.lbl_prev.pack(pady=(6, 8))
+        ttk.Button(right, text="Editar texto", command=self._edit_card, style="Ghost.TButton").pack(fill="x", pady=2)
+        ttk.Button(right, text="Remover card", command=self._del_card, style="Ghost.TButton").pack(fill="x", pady=2)
+        self._build_cores(right)
+
+    # ------------------------------------------------------------------ cores
+    def _build_cores(self, p):
+        """Troca a cor dos cards: temas prontos, cor livre, no vídeo todo ou em um card."""
+        ttk.Label(p, text="COR DOS CARDS", style="MutedP.TLabel").pack(anchor="w", pady=(12, 3))
+        self.cores_cv = tk.Canvas(p, width=PREV_W, height=26, bg=PANEL, highlightthickness=0)
+        self.cores_cv.pack()
+        self.cores_cv.bind("<Button-1>", self._preset_click)
+        row = ttk.Frame(p, style="Panel.TFrame")
+        row.pack(fill="x", pady=(6, 0))
+        self.btn_cor = {}
+        for k, lab in (("primaria", "Principal"), ("secundaria", "Fecho")):
+            b = tk.Button(row, text=lab, bg=CARD, fg=FG, bd=0, highlightthickness=0, pady=4,
+                          activebackground=CARD, font=("Segoe UI", 8),
+                          command=lambda k=k: self._pick_cor(k))
+            b.pack(side="left", expand=True, fill="x", padx=(0, 3) if k == "primaria" else (3, 0))
+            self.btn_cor[k] = b
+        self.var_so_card = tk.BooleanVar(value=False)
+        tk.Checkbutton(p, text="so no card selecionado", variable=self.var_so_card, bg=PANEL, fg=FG,
+                       selectcolor=CARD, activebackground=PANEL, activeforeground=FG, bd=0,
+                       font=("Segoe UI", 9), anchor="w", highlightthickness=0,
+                       command=self._paint_presets).pack(fill="x", pady=(5, 0))
+        ttk.Button(p, text="Guardar como cor da marca", style="Ghost.TButton",
+                   command=self._cor_marca).pack(fill="x", pady=2)
+        self.lbl_cor = ttk.Label(p, text="", style="MutedP.TLabel", wraplength=PREV_W)
+        self.lbl_cor.pack(anchor="w")
+        self._paint_presets()
+
+    def _presets(self) -> list[tuple[str, str, str]]:
+        """Temas do seletor. A cor da marca, se conhecida, vem na frente."""
+        lst = list(config.PALETAS)
+        hit = memory.brand_for(self.job.name) if self.job else None
+        if hit and hit[1].get("primaria"):
+            lst.insert(0, (hit[0][:10], hit[1]["primaria"], hit[1].get("secundaria", hit[1]["primaria"])))
+        return lst
+
+    def _card_sel(self) -> dict | None:
+        """O card do plano que corresponde à linha selecionada na lista."""
+        iid = self.ctree.focus()
+        if not iid or not self.job:
+            return None
+        return self._plan_card(self.job.tl["cards"][int(iid)])
+
+    def _cores_atuais(self) -> dict:
+        """Cor que vale agora: a do card selecionado, se tiver; senão a do vídeo."""
+        if not self.job or not self.job.plan:
+            return {"primaria": "#FF1F8E", "secundaria": "#C2006A"}
+        if self.var_so_card.get():
+            pc = self._card_sel()
+            if pc and pc.get("cor"):
+                return dict(pc["cor"])
+        return dict(self.job.plan["paleta"])
+
+    def _paint_presets(self):
+        """Repinta a faixa de temas e os dois botões de cor livre."""
+        cv = self.cores_cv
+        cv.delete("all")
+        cur = self._cores_atuais()
+        lst = self._presets()
+        n = max(1, len(lst))
+        w = (PREV_W - 3 * (n - 1)) / n
+        self._preset_hit = []
+        for i, (nome, p1, p2) in enumerate(lst):
+            x = i * (w + 3)
+            cv.create_rectangle(x, 0, x + w, 17, fill=p1, outline="")
+            cv.create_rectangle(x, 17, x + w, 24, fill=p2, outline="")
+            if p1.lower() == cur["primaria"].lower():
+                cv.create_rectangle(x + 1, 1, x + w - 1, 24, outline="#ffffff", width=2)
+            self._preset_hit.append((x, x + w, p1, p2, nome))
+        for k, lab in (("primaria", "Principal"), ("secundaria", "Fecho")):
+            c = cur[k]
+            self.btn_cor[k].config(bg=c, activebackground=c, text=f"{lab}  {c.upper()}",
+                                   fg="#111111" if _claro(c) else "#ffffff")
+        alvo = "este card" if self.var_so_card.get() else "todos os cards"
+        aviso = "  ·  clara: o texto branco pode sumir" if _claro(cur["primaria"]) else ""
+        self.lbl_cor.config(text=f"vale para {alvo}{aviso}")
+
+    def _preset_click(self, e):
+        for x0, x1, p1, p2, _n in getattr(self, "_preset_hit", []):
+            if x0 <= e.x <= x1:
+                self._aplica_cor(p1, p2)
+                return
+
+    def _pick_cor(self, chave: str):
+        if not self.job or not self.job.plan:
+            return
+        cur = self._cores_atuais()
+        _rgb, hexa = colorchooser.askcolor(color=cur[chave], parent=self,
+                                           title="Cor principal" if chave == "primaria" else "Cor de fecho")
+        if not hexa:
+            return
+        cur[chave] = hexa.upper()
+        self._aplica_cor(cur["primaria"], cur["secundaria"])
+
+    def _aplica_cor(self, p1: str, p2: str):
+        if not self.job or not self.job.plan:
+            return
+        if self.var_so_card.get():
+            pc = self._card_sel()
+            if not pc:
+                messagebox.showinfo("Cor do card", "Selecione um card na lista primeiro.")
+                return
+            pc["cor"] = {"primaria": p1, "secundaria": p2}
+            self.log(f"Cor só deste card: {p1} / {p2}")
+        else:
+            for pc in self.job.plan.get("cards", []):
+                pc.pop("cor", None)            # a cor do vídeo volta a valer para todos
+            self.job.set_paleta(p1, p2)
+        self.edits += 1
+        self._rebuild()
+        self._show_preview()
+
+    def _cor_marca(self):
+        """Guarda a cor do vídeo como cor da marca: os próximos vídeos já nascem com ela."""
+        if not self.job or not self.job.plan:
+            return
+        pal = self.job.plan["paleta"]
+        hit = memory.brand_for(self.job.name)
+        nome = hit[0] if hit else (self.job.name.split() or [self.job.name])[0].lower()
+        memory.save_brand(nome, pal["primaria"], pal["secundaria"])
+        self.log(f"Cor guardada para a marca \u201c{nome}\u201d: {pal['primaria']} / {pal['secundaria']}")
+        self.lbl_cor.config(text=f"guardado para \u201c{nome}\u201d")
+        self._paint_presets()
+
+    # ------------------------------------------------------------------ estilo
+    def _estilo_sel(self) -> list[str]:
+        return [k for k, v in self.var_est.items() if v.get()]
+
+    def _estilo_click(self, chave: str):
+        """Produto e Evento se excluem; Dinâmico até 45 s soma com qualquer um dos dois."""
+        if chave in ("produto", "evento"):
+            outro = "evento" if chave == "produto" else "produto"
+            if self.var_est[chave].get():
+                self.var_est[outro].set(False)
+            elif not self.var_est[outro].get():
+                self.var_est[chave].set(True)          # sempre um dos dois marcado
+        sel = self._estilo_sel()
+        est = estilo.resolver(sel)
+        if "evento" in sel:
+            self.log("Evento: o corte aqui ainda é o de produto. O recap completo continua no agente da pasta vigiada.")
+        if self.job:
+            self.job.set_estilo(sel)
+            if self.job.plan:
+                self._rebuild()
+        self.info["estilo"].config(text=est["nome"])
+        self.lbl_st.config(text="Estilo: " + estilo.descricao(est))
+
+    def _estilo_set(self, sel):
+        for k, v in self.var_est.items():
+            v.set(k in sel)
+        self.info["estilo"].config(text=estilo.resolver(sel)["nome"])
+
+    # ------------------------------------------------------------------ legendas
+    def _build_legendas(self):
+        f = self.tab_leg
+        head = ttk.Frame(f, style="Panel.TFrame")
+        head.pack(fill="x", pady=(0, 10))
+        ttk.Label(head, text="Clique duplo (ou Enter) corrige o texto · o que você corrige aqui "
+                             "o programa escreve certo no próximo vídeo",
+                  style="MutedP.TLabel").pack(side="left")
+        ttk.Button(head, text="Refazer da transcrição", command=self._legendas_refazer,
+                   style="Ghost.TButton").pack(side="right")
+        self.var_leg = tk.BooleanVar(value=config.LEGENDA_LIGADA)
+        tk.Checkbutton(head, text="Legenda no vídeo", variable=self.var_leg, command=self._legenda_toggle,
+                       bg=PANEL, fg=FG, selectcolor=CARD, activebackground=PANEL, activeforeground=FG,
+                       bd=0, font=("Segoe UI", 9), highlightthickness=0).pack(side="right", padx=12)
+        w = ttk.Frame(f, style="Panel.TFrame")
+        w.pack(fill="both", expand=True)
+        self.ltree = ttk.Treeview(w, columns=("t", "texto"), show="headings", selectmode="browse")
+        for c, t, lar in (("t", "Entra", 90), ("texto", "Texto da legenda", 680)):
+            self.ltree.heading(c, text=t)
+            self.ltree.column(c, width=lar, anchor="center" if c == "t" else "w")
+        sb = ttk.Scrollbar(w, orient="vertical", command=self.ltree.yview)
+        self.ltree.configure(yscrollcommand=sb.set)
+        self.ltree.pack(side="left", fill="both", expand=True)
+        sb.pack(side="right", fill="y")
+        self.ltree.tag_configure("edit", foreground=OK)
+        self.ltree.bind("<Double-1>", self._edit_legenda)
+        self.ltree.bind("<Return>", self._edit_legenda)
+
+    def _legendas_doc(self, force: bool = False):
+        if not self.job or not self.job.tl:
+            return None
+        return self.job.captions(force=force)
+
+    def _fill_legendas(self, force: bool = False):
+        self.ltree.delete(*self.ltree.get_children())
+        doc = self._legendas_doc(force)
+        if not doc:
+            return
+        self.var_leg.set(bool(doc.get("ligada", True)))
+        for i, l in enumerate(doc["linhas"]):
+            self.ltree.insert("", "end", iid=str(i), values=(f"{l['t0']:.1f}s", l["texto"]),
+                              tags=("edit",) if l.get("editado") else ())
+
+    def _legenda_toggle(self):
+        doc = self._legendas_doc()
+        if doc is None:
+            return
+        doc["ligada"] = bool(self.var_leg.get())
+        captions.save(self.job.dir, doc)
+        self.log("Legenda " + ("ligada" if doc["ligada"] else "desligada") + " para este vídeo.")
+
+    def _legendas_refazer(self):
+        if not self.job:
+            return
+        self._fill_legendas(force=True)
+        self.log("Legendas refeitas a partir da transcrição.")
+
+    def _edit_legenda(self, _e=None):
+        iid = self.ltree.focus()
+        doc = self._legendas_doc()
+        if not iid or not doc:
+            return
+        i = int(iid)
+        antes = doc["linhas"][i]["texto"]
+        novo = LegendaDialog(self, antes, doc["linhas"][i]).resultado
+        if novo is None or novo.strip() == antes.strip():
+            return
+        doc["linhas"][i]["texto"] = novo.strip()
+        doc["linhas"][i]["editado"] = True
+        captions.save(self.job.dir, doc)
+        self.edits += 1
+        pares = captions.learn(antes, novo)
+        if pares:
+            memory.add_corrections(pares)
+            memory.add_vocabulary(list(pares.values()))
+            self.log("Aprendido para os próximos vídeos: " + ", ".join(f"{k} → {v}" for k, v in pares.items()))
+        self._fill_legendas()
+        self.ltree.selection_set(iid)
+        self.ltree.focus(iid)
+        self.btn_rd.config(state="normal")
+        self.log("Legenda corrigida. Clique em Renderizar: só a última etapa é refeita.")
+
+    # ------------------------------------------------------------------ fila
+    def log(self, m: str):
+        self.q.put(("log", m))
+
+    def prog(self, m: str, p: float):
+        self.q.put(("prog", (m, p)))
+
+    def _pump(self):
+        try:
+            while True:
+                kind, val = self.q.get_nowait()
+                if kind == "log":
+                    self.txt.insert("end", time.strftime("%H:%M  ") + str(val) + "\n")
+                    self.txt.see("end")
+                    self.lbl_st.config(text=str(val))
+                elif kind == "prog":
+                    m, p = val
+                    self.pb["value"] = max(0, min(100, p * 100))
+                    self.lbl_st.config(text=m)
+                    if self.t_start and 0.02 < p < 0.99:
+                        el = time.time() - self.t_start
+                        self.lbl_eta.config(text=f"{human(el)} · faltam ~{human(el / p - el)}")
+                elif kind == "done":
+                    val()
+        except queue.Empty:
+            pass
+        self.after(80, self._pump)
+
+    def _bg(self, fn):
+        def run():
+            try:
+                fn()
+            except Exception as e:
+                self.q.put(("log", f"ERRO: {e}"))
+                self.q.put(("done", lambda e=e: messagebox.showerror("Erro", str(e))))
+                self.q.put(("done", lambda: self._busy(False)))
+        self.t_start = time.time()
+        threading.Thread(target=run, daemon=True).start()
+
+    def _busy(self, on: bool, after_render=False):
+        st = "disabled" if on else "normal"
+        self.btn_an.config(state=st if self.folder else "disabled")
+        self.btn_pick.config(state=st)
+        self.btn_rd.config(state="normal" if (not on and self.job and self.job.tl) else "disabled")
+        if after_render:
+            self.btn_open.config(state="normal")
+            self.btn_play.config(state="normal")
+        if not on:
+            self.lbl_eta.config(text="")
+
+    # ------------------------------------------------------------------ ações
+    def _refresh_recent(self):
+        self.recent.delete(0, "end")
+        self.jobs = pipeline.list_jobs()
+        for j in self.jobs:
+            self.recent.insert("end", ("● " if j["video"] else "○ ") + j["nome"])
+
+    def choose(self):
+        d = filedialog.askdirectory(title="Pasta com os takes brutos")
+        if not d:
+            return
+        self.folder = Path(d)
+        self.job = None
+        self.edits = 0
+        self.lbl_job.config(text=self.folder.name)
+        self.tree.delete(*self.tree.get_children())
+        self.ctree.delete(*self.ctree.get_children())
+        self.canvas.delete("all")
+        for v in self.info.values():
+            v.config(text="—")
+        self.btn_an.config(state="normal")
+        self.btn_rd.config(state="disabled")
+        self.btn_open.config(state="disabled")
+        self.btn_play.config(state="disabled")
+        self._set_step(1)
+        try:
+            tipo = media.guess_type(self.folder)
+        except Exception:
+            tipo = "produto"
+        sel = [tipo] + (["dinamico"] if self.var_est["dinamico"].get() else [])
+        self._estilo_set(sel)
+        self.log(f"Pasta escolhida: {self.folder} · estilo pré-marcado: {estilo.descricao(estilo.resolver(sel))}")
+
+    def open_recent(self, _e=None):
+        sel = self.recent.curselection()
+        if not sel:
+            return
+        j = self.jobs[sel[0]]
+
+        def work():
+            job = pipeline.Job.from_dir(j["dir"], log=self.log, progress=self.prog)
+            if not job.reopen():
+                raise RuntimeError("Não consegui reabrir esse trabalho.")
+            self.job = job
+            self.folder = job.src
+            self.edits = 0
+            self.q.put(("done", lambda: self.lbl_job.config(text=job.name)))
+            self.q.put(("done", lambda: self._estilo_set(job.est.get("selecao", ["produto"]))))
+            self.q.put(("done", self._fill))
+            self.q.put(("done", lambda: self._set_step(2)))
+            self.q.put(("done", lambda: self._busy(False, after_render=bool(getattr(job, "out", None)))))
+            self.log(f"Trabalho reaberto: {job.name}. Ajuste e renderize de novo.")
+        self._busy(True)
+        self._bg(work)
+
+    def run_plan(self):
+        if not self.folder:
+            return
+        self._busy(True)
+        self._set_step(1)
+        use_claude = self.var_claude.get()
+
+        sel = self._estilo_sel()
+
+        def work():
+            self.job = pipeline.Job(self.folder, log=self.log, progress=self.prog)
+            self.job.set_estilo(sel)
+            self.job.scan()
+            self.job.analyze()
+            self.job.make_plan(use_claude)
+            self.job.build_timeline()
+            self.q.put(("done", self._fill))
+            self.q.put(("done", lambda: self._set_step(2)))
+            self.q.put(("done", lambda: self._busy(False)))
+            self.q.put(("done", self._refresh_recent))
+            self.prog("Plano pronto. Revise a sequência e os cards.", 1.0)
+        self._bg(work)
+
+    def run_render(self):
+        if not self.job:
+            return
+        self._busy(True)
+        self._set_step(3)
+
+        def work():
+            self.job.build_timeline()
+            self.job.render()
+            check = self.job.verify()
+            self.job.report(check, self.edits)
+            self.q.put(("done", lambda: self._fill_info(check)))
+            self.log(f"Pronto: {self.job.out.name} · {check['duracao']}s · {check['lufs']} LUFS")
+            if check["palavras_faltando"]:
+                self.log("Conferir na retranscrição: " + ", ".join(check["palavras_faltando"]))
+            self.q.put(("done", lambda: self._set_step(4)))
+            self.q.put(("done", lambda: self._busy(False, after_render=True)))
+            self.q.put(("done", self._refresh_recent))
+            self.prog("Vídeo pronto.", 1.0)
+        self._bg(work)
+
+    def open_out(self):
+        if self.job:
+            os.startfile(self.job.dir)
+
+    def play(self):
+        if self.job and getattr(self.job, "out", None) and self.job.out.exists():
+            os.startfile(self.job.out)
+
+    # ------------------------------------------------------------------ tabelas
+    def _fill(self):
+        j = self.job
+        self.tree.delete(*self.tree.get_children())
+        takes = {t["id"]: t for t in j.an["takes"]}
+        self.apoio_ids = [""] + [a["id"] for a in j.an["apoios"]]
+        for s in j.plan["sequencia"]:
+            t = takes.get(s["take"])
+            if not t:
+                continue
+            kind = "narração" if t["tipo"] == "narracao" else "câmera"
+            node = self.tree.insert("", "end", iid=f"take|{s['take']}",
+                                    text=f"{t['id']}   {t['arquivo']}  ({kind})",
+                                    values=("", s.get("apoio", "") or "—"), open=True, tags=("take",))
+            for f in t["frases"]:
+                on = f["id"] in s["frases"]
+                self.tree.insert(node, "end", iid=f"{s['take']}|{f['id']}",
+                                 text=("☑  " if on else "☐  ") + f["texto"],
+                                 values=(f"{f['e'] - f['s']:.1f}s", ""), tags=() if on else ("off",))
+        self._fill_cards()
+        self._fill_legendas()
+        self._fill_info()
+        rem = j.plan.get("removidos", [])
+        if rem:
+            self.log("Tirado pelo plano: " + "; ".join(f"{r['frase']} — {r['motivo'][:60]}" for r in rem))
+        for n in j.tl["notes"]:
+            self.log("· " + n)
+
+    def _fill_cards(self):
+        self.ctree.delete(*self.ctree.get_children())
+        for i, c in enumerate(self.job.tl["cards"]):
+            txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), *c.get("itens", [])] if x)
+            tags = ()
+            cor = (c.get("cor") or {}).get("primaria")
+            if cor:                               # card com cor propria: a linha sai nessa cor
+                self.ctree.tag_configure(f"cor{i}", foreground=cor)
+                tags = (f"cor{i}",)
+                txt = "\u25cf  " + txt
+            self.ctree.insert("", "end", iid=str(i), values=(f"{c['t0']:.1f}s", c["tipo"], txt), tags=tags)
+
+    def _fill_info(self, check: dict | None = None):
+        j = self.job
+        self.info["estilo"].config(text=estilo.resolver(j.est.get("selecao"))["nome"])
+        lim = j.est.get("dur_max")
+        cor = WARN if (lim and j.tl["total"] > lim) else FG
+        self.info["dur"].config(text=f"{j.tl['total']:.1f}s" + (f" / {lim:.0f}s" if lim else ""), fg=cor)
+        self.info["cards"].config(text=str(len(j.tl["cards"])))
+        self.info["takes"].config(text=str(sum(len(i.get("intervals", [])) for i in j.tl["items"])))
+        tok = j.plan.get("_origem", {}).get("tokens", 0)
+        self.info["tok"].config(text=f"{tok:,}".replace(",", ".") if tok else "0 (offline)")
+        if check:
+            self.info["lufs"].config(text=f"{check['lufs']} LUFS",
+                                     fg=OK if abs(check["lufs"] + 14) < 1 else WARN)
+        p = j.plan["paleta"]
+        self.pal.delete("all")
+        self.pal.update_idletasks()
+        w = max(self.pal.winfo_width(), 180)
+        self.pal.create_rectangle(0, 0, w / 2, 16, fill=p["primaria"], outline="")
+        self.pal.create_rectangle(w / 2, 0, w, 16, fill=p["secundaria"], outline="")
+
+    def _rebuild(self):
+        self.job.save_plan()                 # cores e textos editados ficam no plano.json
+        self.job.build_timeline()
+        self._fill_cards()
+        self._fill_legendas()
+        self._fill_info()
+        self._paint_presets()
+        self.btn_rd.config(state="normal")
+
+    # ------------------------------------------------------------------ prévia
+    def _show_preview(self, _e=None):
+        iid = self.ctree.focus()
+        if not iid or not self.job:
+            return
+        c = self.job.tl["cards"][int(iid)]
+        self._paint_presets()
+        base = self.job.dir / "render" / "base.mp4"
+        if not base.exists():
+            self.lbl_prev.config(text="a prévia aparece depois do primeiro render")
+            return
+        t = c["t0"] + 0.45
+        self.lbl_prev.config(text=f"t = {t:.1f}s   ·   gerando…")
+
+        def done(img, err=None):
+            if img is None:
+                self.q.put(("done", lambda: self.lbl_prev.config(text=f"prévia indisponível: {err}")))
+                return
+            p = preview.frame_png(img, self.job.dir / "render" / "_preview.png")
+            self.q.put(("done", lambda: self._set_img(p, t, c)))
+        self.preview.request(base, self.job.tl["cards"], self.job.plan["paleta"], t, PREV_W, done)
+
+    def _set_img(self, path, t, c):
+        self._img = tk.PhotoImage(file=path)
+        self.canvas.delete("all")
+        self.canvas.create_image(PREV_W // 2, PREV_H // 2, image=self._img)
+        self.lbl_prev.config(text=f"t = {t:.1f}s   ·   {c['tipo']}   ·   entra em “{c['palavra']}”")
+
+    # ------------------------------------------------------------------ edição
+    def _toggle(self, _e=None):
+        iid = self.tree.focus()
+        if not iid or "|" not in iid or iid.startswith("take|"):
+            return
+        take, fid = iid.split("|")
+        seq = next(s for s in self.job.plan["sequencia"] if s["take"] == take)
+        txt = self.tree.item(iid, "text")[3:]
+        if fid in seq["frases"]:
+            seq["frases"].remove(fid)
+            self.tree.item(iid, text="☐  " + txt, tags=("off",))
+        else:
+            seq["frases"].append(fid)
+            self.tree.item(iid, text="☑  " + txt, tags=())
+        self.edits += 1
+        self._rebuild()
+
+    def _tree_click(self, e):
+        iid = self.tree.identify_row(e.y)
+        if not iid:
+            return
+        if not iid.startswith("take|"):
+            self.tree.focus(iid)
+            self._toggle()
+            return
+        if self.tree.identify_column(e.x) == "#2":
+            seq = next(s for s in self.job.plan["sequencia"] if s["take"] == iid.split("|")[1])
+            cur = seq.get("apoio", "")
+            cur = cur if cur in self.apoio_ids else ""
+            nxt = self.apoio_ids[(self.apoio_ids.index(cur) + 1) % len(self.apoio_ids)]
+            seq["apoio"] = nxt
+            self.tree.item(iid, values=("", nxt or "—"))
+            self.edits += 1
+            self._rebuild()
+
+    def _plan_card(self, c):
+        for pc in self.job.plan["cards"]:
+            if pc["frase"] == c["frase"] and pc["tipo"] == c["tipo"] and pc.get("palavra") == c.get("palavra"):
+                return pc
+        return None
+
+    def _toggle_card(self, _e=None):
+        self._del_card()
+
+    def _del_card(self):
+        iid = self.ctree.focus()
+        if not iid or not self.job:
+            return
+        c = self.job.tl["cards"][int(iid)]
+        pc = self._plan_card(c)
+        if pc:
+            self.job.plan["cards"].remove(pc)
+            self.edits += 1
+            self.log(f"Card removido: {pc.get('titulo') or pc.get('pilula') or pc['tipo']}")
+            self._rebuild()
+
+    def _edit_card(self, _e=None):
+        iid = self.ctree.focus()
+        if not iid or not self.job:
+            return
+        c = self.job.tl["cards"][int(iid)]
+        pc = self._plan_card(c)
+        if pc:
+            CardDialog(self, pc, self.job, on_save=self._after_card_edit)
+
+    def _after_card_edit(self, antes: dict, depois: dict):
+        self.edits += 1
+        pairs = {}
+        for a, b in zip([antes.get("titulo"), antes.get("pilula")] + antes.get("itens", []),
+                        [depois.get("titulo"), depois.get("pilula")] + depois.get("itens", [])):
+            if a and b and a != b and len(a.split()) == len(b.split()) == 1:
+                pairs[a] = b
+        if pairs:
+            memory.add_corrections(pairs)
+            self.log("Aprendido para os próximos vídeos: " + ", ".join(f"{k} → {v}" for k, v in pairs.items()))
+        self._rebuild()
+        self._show_preview()
+
+
+class CardDialog(tk.Toplevel):
+    def __init__(self, master: App, card: dict, job, on_save):
+        super().__init__(master)
+        self.title("Editar card")
+        self.configure(bg=PANEL, padx=18, pady=18)
+        self.transient(master)
+        self.grab_set()
+        self.card, self.on_save = card, on_save
+        self.antes = {k: (list(v) if isinstance(v, list) else v) for k, v in card.items()}
+        words = [w["w"] for w in job.tl["words"] if w["frase"] == card["frase"]]
+        rows = [("Tipo", "tipo", planner.CARD_TYPES), ("Pílula (texto pequeno)", "pilula", None),
+                ("Título (texto grande)", "titulo", None), ("Palavra do título em cor", "destaque", None),
+                ("Entra na palavra", "palavra", words), ("Itens (separe com ;)", "itens", None)]
+        self.vars = {}
+        for i, (label, key, options) in enumerate(rows):
+            tk.Label(self, text=label, bg=PANEL, fg=MUTED, font=("Segoe UI", 9)).grid(
+                row=i, column=0, sticky="w", pady=6, padx=(0, 14))
+            val = "; ".join(card.get(key, [])) if key == "itens" else str(card.get(key, ""))
+            v = tk.StringVar(value=val)
+            self.vars[key] = v
+            if options:
+                w = ttk.Combobox(self, textvariable=v, values=list(options), width=46,
+                                 state="readonly" if key == "tipo" else "normal")
+            else:
+                w = ttk.Entry(self, textvariable=v, width=48)
+            w.grid(row=i, column=1, sticky="we", pady=6)
+        tk.Label(self, text="Os textos saem em CAIXA ALTA no vídeo.", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8)).grid(row=len(rows), column=1, sticky="w")
+        self.columnconfigure(1, weight=1)
+        b = ttk.Frame(self, style="Panel.TFrame")
+        b.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="e", pady=(16, 0))
+        ttk.Button(b, text="Cancelar", command=self.destroy).pack(side="right", padx=6)
+        ttk.Button(b, text="Salvar", style="Accent.TButton", command=self.save).pack(side="right")
+
+    def save(self):
+        for k, v in self.vars.items():
+            val = v.get().strip()
+            if k == "itens":
+                itens = [x.strip() for x in val.split(";") if x.strip()]
+                self.card["itens"] = itens
+                pw = self.card.get("palavras_itens", [])
+                self.card["palavras_itens"] = (pw + [""] * len(itens))[:len(itens)]
+            else:
+                self.card[k] = val
+        self.on_save(self.antes, self.card)
+        self.destroy()
+
+
+class LegendaDialog(tk.Toplevel):
+    """Corrige o texto de um bloco de legenda."""
+
+    def __init__(self, master: App, texto: str, linha: dict):
+        super().__init__(master)
+        self.title("Corrigir legenda")
+        self.configure(bg=PANEL, padx=18, pady=18)
+        self.transient(master)
+        self.grab_set()
+        self.resultado = None
+        tk.Label(self, text=f"{linha['t0']:.1f}s → {linha['t1']:.1f}s", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        self.txt = tk.Text(self, bg=CARD, fg=FG, insertbackground=FG, bd=0, width=52, height=3,
+                           font=("Segoe UI", 12), wrap="word", padx=10, pady=8)
+        self.txt.insert("1.0", texto)
+        self.txt.pack(fill="both", expand=True, pady=(6, 4))
+        self.txt.focus_set()
+        tk.Label(self, text=f"até {config.LEGENDA_MAX_CHARS} caracteres por linha, "
+                            f"{config.LEGENDA_MAX_LINHAS} linhas", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI", 8)).pack(anchor="w")
+        b = ttk.Frame(self, style="Panel.TFrame")
+        b.pack(fill="x", pady=(14, 0))
+        ttk.Button(b, text="Cancelar", command=self.destroy).pack(side="right", padx=6)
+        ttk.Button(b, text="Salvar", style="Accent.TButton", command=self._ok).pack(side="right")
+        self.bind("<Control-Return>", lambda _e: self._ok())
+        self.bind("<Escape>", lambda _e: self.destroy())
+        master.wait_window(self)
+
+    def _ok(self):
+        self.resultado = self.txt.get("1.0", "end").strip()
+        self.destroy()
+
+
+def main():
+    App().mainloop()
+
+
+if __name__ == "__main__":
+    main()

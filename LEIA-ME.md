@@ -1,0 +1,186 @@
+# Editor de Reels
+
+Programa local que edita takes brutos em um Reels vertical 9:16, no padrão aprovado.
+Todo o trabalho pesado roda no seu computador. O Claude é chamado **uma vez por vídeo**, só para o plano criativo.
+
+## Como abrir
+Dê dois cliques em **Abrir Editor de Reels.vbs** (ou no atalho na área de trabalho).
+
+## Como usar
+A lateral mostra os quatro passos, os números do vídeo (duração, cards, trechos, tokens, volume), a paleta e os trabalhos recentes.
+
+1. **Escolher pasta…** — a pasta com os takes brutos de um vídeo.
+2. **Estilo do vídeo** — marque como este vídeo deve ser editado (veja abaixo) e clique em
+   **Analisar e planejar**: transcreve, limpa os cortes e monta o plano criativo.
+3. Revise nas abas:
+   - **Sequência**: espaço (ou clique duplo) tira e devolve uma frase; clique duplo na coluna *Apoio* troca o B-roll da narração.
+   - **Cards**: clique mostra a **prévia** do card sobre o frame do vídeo; clique duplo edita o texto; espaço remove. Abaixo da prévia você troca a **cor dos cards**.
+   - **Legendas**: a fala já vem quebrada em blocos sincronizados. Clique duplo (ou Enter) corrige o texto de um bloco.
+4. **Renderizar** — gera o vídeo, confere e escreve o relatório.
+5. **▶ Ver vídeo** abre o resultado; **Abrir pasta do resultado** mostra os arquivos.
+
+Desmarque *Usar o Claude* para trabalhar offline, sem gastar nada: o plano sai de regras locais e você ajusta na revisão.
+
+## Estilo do vídeo (botões da lateral)
+Três botões, que podem ser combinados:
+
+| Botão | O que faz |
+|---|---|
+| **Produto** | o fluxo de sempre: cortes limpos e motion graphics no padrão aprovado |
+| **Evento** | marca o vídeo como recap de evento. O corte aqui ainda é o de produto — o recap completo (ordem cronológica, transições, B-roll) continua no agente da pasta vigiada |
+| **Dinâmico até 45 s** | ritmo rápido e teto de 45 segundos. Soma com Produto ou com Evento |
+
+Produto e Evento se excluem; **Dinâmico até 45 s** se soma a qualquer um dos dois. Ao escolher a
+pasta, o programa já marca Produto ou Evento pelo nome dos arquivos — é só conferir.
+
+O que muda em cada ritmo:
+
+| | Padrão | Dinâmico até 45 s |
+|---|---|---|
+| Pausa removida | a partir de 0,18 s (0,05 antes / 0,07 depois) | a partir de 0,12 s (0,04 / 0,05) |
+| Plano mínimo antes de trocar o zoom | 0,9 s | 0,6 s |
+| B-roll | um a cada 4–6 s | um a cada 3–4 s |
+| Entrada / saída do motion graphic | 0,30 s / 0,22 s | 0,20 s / 0,15 s |
+| Duração | sem limite | no máximo 45 s |
+
+Se o corte passar de 45 s, o programa encurta nesta ordem: repetição de frase, conectivo, apoio
+sem função, benefício secundário, B-roll sobrando. **Abertura, argumento principal e CTA nunca
+saem.** Se ainda assim não couber, ele avisa no registro e no relatório em vez de acelerar o
+áudio — aí você tira uma frase na aba *Sequência*.
+
+Pode trocar o estilo depois de analisar: a duração se recalcula na hora, sem chamar o Claude de novo.
+
+## Efeitos sonoros
+Sem música. O programa gera três sons por código, sempre abaixo da narração:
+
+| Som | Quando entra | Nível |
+|---|---|---|
+| **whoosh** (0,5 s) | troca de take e troca de B-roll | −22 dB |
+| **tick / impacto grave** | entrada de título, carimbo, selo ou equação (um por bloco) | −24 dB |
+| **rise** (1,5 s) | 1,5 s antes do CTA | −26 dB |
+
+Cada som cai no frame exato da animação, tem fade de 20 ms nas pontas, e a trilha nunca passa de
+**um som a cada 2 segundos** — quando dois caem perto, fica o mais importante. Os efeitos abaixam
+sozinhos quando a voz entra, e o vídeo termina normalizado em −14 LUFS. O relatório lista cada som
+com o tempo e o motivo.
+
+Para desligar tudo, `SOM_LIGADO = False` em `editor_reels\config.py` (os níveis e a densidade
+também estão lá, no bloco `SOM_*`).
+
+## Cor dos cards
+Na aba **Cards**, abaixo da prévia, fica a faixa **COR DOS CARDS**:
+
+- clique em um dos temas prontos (rosa, vermelho, laranja, amarelo, verde, azul, roxo, preto)
+  e a cor troca na hora, com a prévia junto;
+- **Principal** e **Fecho** abrem o seletor de cores do Windows para qualquer cor. A principal
+  pinta pílulas, a palavra em destaque, os selos e as barras; o fecho fecha o gradiente;
+- marque **só no card selecionado** para dar cor própria a um card só: ele aparece na lista
+  escrito nessa cor, com um ponto na frente. Trocar a cor do vídeo inteiro limpa as cores próprias;
+- **Guardar como cor da marca** salva a dupla em `dados\marcas.json`. Os próximos vídeos dessa
+  marca já nascem com ela, inclusive no plano que o Claude monta;
+- se a cor ficar clara demais para o texto branco, o aviso aparece embaixo dos botões.
+
+A cor vive no `plano.json`: clicar em **Renderizar** reaproveita o vídeo base e refaz só os
+motion graphics. É rápido e não gasta token nenhum.
+
+## Legendas
+O programa queima a legenda no vídeo: **Montserrat Bold**, branca com contorno escuro, no rodapé,
+até duas linhas de 26 caracteres. Não precisa abrir outro editor.
+
+- A legenda sai da própria transcrição, já sincronizada com o corte.
+- Na aba **Legendas** você corrige qualquer bloco. O texto corrigido fica salvo em
+  `trabalhos\<nome>\legendas.json` e sobrevive a um novo render.
+- **Legenda no vídeo** (na mesma aba) liga e desliga a legenda desse vídeo.
+- **Refazer da transcrição** joga fora as correções e monta os blocos de novo.
+- Corrigiu e clicou em **Renderizar**? Só a última etapa é refeita (cortes e motion graphics
+  são reaproveitados): leva segundos, não precisa refazer o vídeo.
+
+O desenho da legenda (tamanho, cor, contorno, posição, caracteres por linha) está em
+`editor_reels\config.py`, no bloco `LEGENDA_*`. A fonte vai junto do programa em
+`editor_reels\assets\fonts\Montserrat-Bold.ttf` — não precisa instalar nada no Windows.
+
+## O dicionário de correções
+`dados\correcoes.json` guarda o que o Whisper erra e como deve sair:
+
+```json
+{
+  "linia pura": "Linha Pura",
+  "mps, linia pura": "MP Linha Pura",
+  "laquetose": "lactose"
+}
+```
+
+A chave é o errado (em minúsculas, pode ter várias palavras), o valor é o certo, escrito
+exatamente como deve aparecer na legenda. O programa aplica sozinho em toda transcrição.
+
+O programa **recusa** correção de palavra comum (`você`, `ser`, `vem`, `para`...) e par invertido
+(`A → B` junto com `B → A`): regra assim serve para um vídeo e estraga todos os outros. Entradas
+desse tipo que já estejam no arquivo continuam lá, mas não são aplicadas.
+
+Três jeitos de alimentar:
+1. **Corrigindo uma legenda** na aba Legendas — é o caminho normal. O programa compara o antes
+   e o depois e guarda o par sozinho ("linia pura" → "Linha Pura"), inclusive de várias palavras.
+2. **Corrigindo o texto de um card** — igual ao anterior, para palavras soltas.
+3. **Editando o arquivo à mão**, se preferir.
+
+`dados\vocabulario.json` é a lista de nomes de marca e produto que vai no prompt do Whisper
+antes de transcrever (Linha Pura, MP Linha Pura, Linha Leve, NutriMax, Renova Natural, Omega
+Labs, creatina, colágeno...). Escreva os nomes **acentuados e do jeito certo**: a forma do
+prompt contagia a saída. Nomes que você corrige na aba Legendas entram aqui automaticamente.
+
+## Motion graphics
+O desenho continua o aprovado (paleta da embalagem, faixa superior ou selo lateral, nada cobrindo
+rosto ou produto, sem emoji e sem loop). O que mudou foi o acabamento:
+
+- entrada em duas etapas: passa de 3% na escala e assenta;
+- o texto é revelado por máscara, com uma barra fina na cor da marca correndo na frente — não é mais só opacidade;
+- um brilho percorre a borda do card uma vez, na entrada;
+- fundo dos cards com gradiente e grão muito sutil, e as partes entram em velocidades diferentes (parallax);
+- número vira contagem até o valor em 0,5 s (ex.: 2 displays);
+- títulos com tracking mais fechado e sombra mais limpa;
+- halo suave atrás do produto só nos trechos de B-roll;
+- wipe curto de 0,3 s na cor da marca quando um bloco entra logo depois de outro.
+
+Tudo isso está em `editor_reels\assets\motion.html`.
+
+## Corrigir um vídeo já feito
+Clique duas vezes no nome em **Trabalhos recentes**. O programa recarrega a sequência, os cards e a prévia.
+Ajuste e clique em **Renderizar**:
+
+- mudou só a legenda → reaproveita tudo e refaz só a última etapa (segundos);
+- mudou só o estilo → recalcula a duração na hora; o render refaz o que precisar;
+- mudou só a cor, o card ou o texto → reaproveita o vídeo base e refaz só os motion graphics (bem mais rápido);
+- mudou frase ou apoio → refaz o corte também.
+
+Nada é pedido ao Claude de novo: o plano já está salvo em `trabalhos\<nome>\plano.json`.
+
+## Nomes dos arquivos (modo produto)
+- `take 1.MOV`, `take 3.MOV` — apresentador em câmera (a ordem é o número).
+- `take 2 - narrado.MOV` — só o áudio, que toca sobre o B-roll.
+- `videos de apoio (1).MOV` — B-roll do produto.
+
+## O que o programa aprende
+Em `dados/`:
+- `correcoes.json` — correções de transcrição (ex.: laquetose → lactose, "linia pura" → Linha Pura). Aplicadas sozinhas nos próximos vídeos.
+- `vocabulario.json` — nomes de marca e produto que vão no prompt do Whisper.
+- `marcas.json` — paleta e termos por marca.
+- `exemplos.jsonl` — planos aprovados, enviados como exemplo nas próximas chamadas.
+
+Quando você corrige uma palavra de um card ou de uma legenda, o programa guarda a correção.
+
+## Transcrição
+Modelo `medium` do Whisper, em português, rodando no seu PC (`WHISPER_MODEL` em `config.py`).
+Foi medido num take real da Linha Leve: o `small` escrevia "Mps, Linia Pura" nas três vezes
+que o nome aparece; o `medium`, com o vocabulário acentuado no prompt, escreve
+"MP Linha Pura" e acerta também cafeína, líquido, retenção e compulsão. Custa cerca de
+0,8 segundo por segundo de áudio — uns 30 segundos a mais por vídeo. A retranscrição de
+checagem no fim continua no modelo pequeno, que só procura palavra cortada pela edição.
+
+## Saída
+`trabalhos\<nome>\` guarda o vídeo final, o relatório, o contact sheet e os arquivos de trabalho
+(`plano.json`, `timeline.json`, `legendas.json` e `estilo.json`, que podem ser editados à mão).
+O relatório traz o estilo usado, o que foi cortado pelo limite de tempo e a lista dos efeitos sonoros.
+
+## Precisa ter instalado
+Python 3.12 (com faster-whisper, opencv-python-headless 4.10, numpy, playwright), ffmpeg em `C:\ffmpeg\bin`,
+Google Chrome e o app Claude (para o plano criativo).

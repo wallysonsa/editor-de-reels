@@ -1,0 +1,306 @@
+"""Orquestra um job: análise -> plano -> linha do tempo -> render -> checagem."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+
+import numpy as np
+
+from . import analysis, audio, captions, config, estilo, media, memory, planner, render, timeline
+
+
+def safe_name(s: str) -> str:
+    return re.sub(r'[<>:"/\\|?*]', "-", s).strip() or "Reels"
+
+
+def list_jobs() -> list[dict]:
+    """Trabalhos já feitos, do mais recente para o mais antigo."""
+    out = []
+    for d in config.JOBS_DIR.iterdir():
+        if not (d / "plano.json").exists():
+            continue
+        vids = sorted(d.glob("*FINAL.mp4")) + sorted(d.glob("*recap.mp4"))
+        out.append({"nome": d.name, "dir": d, "video": vids[0] if vids else None,
+                    "quando": (d / "plano.json").stat().st_mtime})
+    return sorted(out, key=lambda x: -x["quando"])
+
+
+class Job:
+    def __init__(self, src_folder: str | Path, log=print, progress=lambda m, p: None):
+        self.src = Path(src_folder)
+        self.name = self.src.name
+        self.dir = config.JOBS_DIR / safe_name(self.name)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.log, self.progress = log, progress
+        self.clips: list[media.Clip] = []
+        self.an: dict = {}
+        self.plan: dict = {}
+        self.tl: dict = {}
+        self.tipo = "produto"
+        self.est: dict = estilo.load(self.dir) or estilo.padrao()
+        self.cortes_tempo: list[dict] = []
+        self.sons: list[dict] = []
+
+    # ---------------------------------------------------------------- etapas
+    @classmethod
+    def from_dir(cls, job_dir: Path, **kw) -> "Job":
+        """Reabre pelo nome do trabalho, usando a pasta de origem registrada."""
+        f = Path(job_dir) / "fonte.txt"
+        src = Path(f.read_text(encoding="utf-8").strip()) if f.exists() else Path(job_dir)
+        j = cls(src, **kw)
+        j.dir = Path(job_dir)
+        j.name = Path(job_dir).name
+        j.est = estilo.load(j.dir) or j.est
+        return j
+
+    def set_estilo(self, selecao) -> dict:
+        """Guarda o estilo escolhido nos botões (Produto / Evento / Dinâmico até 45 s)."""
+        self.est = estilo.resolver(selecao)
+        estilo.save(self.dir, self.est)
+        self.log("Estilo: " + estilo.descricao(self.est))
+        return self.est
+
+    def scan(self) -> list[media.Clip]:
+        (self.dir / "fonte.txt").write_text(str(self.src), encoding="utf-8")
+        self.clips = media.inventory(self.src)
+        if not self.clips:
+            raise RuntimeError("Nenhum vídeo encontrado nessa pasta.")
+        self.tipo = media.detect_job_type(self.clips)
+        self.log(f"{len(self.clips)} arquivos · tipo detectado: {self.tipo}")
+        if not (self.dir / estilo.ARQ).exists():
+            self.est = estilo.padrao(self.tipo)
+            estilo.save(self.dir, self.est)
+        return self.clips
+
+    def reopen(self) -> bool:
+        """Recarrega um trabalho já feito (análise, plano e linha do tempo em disco)."""
+        if not (self.dir / "plano.json").exists():
+            return False
+        self.clips = media.inventory(self.src) if self.src.exists() else []
+        self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps} for c in self.clips}
+        self.an = media.load_json(self.dir / "analise" / "analise.json")
+        # take cujo bruto não está mais no lugar (pasta movida): entra com o tamanho padrão
+        for t in self.an["takes"]:
+            self.clips_info.setdefault(t["path"], {"width": config.OUT_H, "height": config.OUT_W,
+                                                   "fps": config.FPS})
+        self.plan = media.load_json(self.dir / "plano.json")
+        self.build_timeline()
+        v = sorted(self.dir.glob("*FINAL.mp4"))
+        if v:
+            self.out = v[0]
+        return True
+
+    def analyze(self):
+        self.progress("Analisando takes", 0.05)
+        self.an = analysis.analyze(self.dir, self.clips, self.name, self.progress)
+        self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps} for c in self.clips}
+        return self.an
+
+    def make_plan(self, use_claude: bool = True) -> dict:
+        self.progress("Montando o plano criativo", 0.4)
+        if use_claude:
+            try:
+                self.plan = planner.plan_with_claude(self.dir, self.name, self.an, self.log, self.est)
+            except Exception as e:
+                self.log(f"Claude indisponível ({e}). Usando o plano local.")
+                self.plan = planner.plan_offline(self.name, self.an, self.est)
+        else:
+            self.plan = planner.plan_offline(self.name, self.an, self.est)
+        for c in self.plan.get("correcoes", []):
+            pass
+        memory.add_corrections({c["errado"]: c["certo"] for c in self.plan.get("correcoes", [])})
+        media.save_json(self.plan, self.dir / "plano.json")
+        return self.plan
+
+    def save_plan(self) -> None:
+        """Grava o plano como está (cores, textos e cards editados na revisão)."""
+        if self.plan:
+            media.save_json(self.plan, self.dir / "plano.json")
+
+    def set_paleta(self, primaria: str, secundaria: str) -> None:
+        """Troca a cor dos cards do vídeo inteiro."""
+        self.plan["paleta"] = {"primaria": primaria, "secundaria": secundaria}
+        self.save_plan()
+        self.log(f"Cor dos cards: {primaria} / {secundaria}")
+
+    def build_timeline(self) -> dict:
+        self.tl, self.cortes_tempo = timeline.ajustar_duracao(self.an, self.plan, self.clips_info,
+                                                              self.est, self.log)
+        media.save_json(self.tl, self.dir / "timeline.json")
+        for n in self.tl["notes"]:
+            self.log("· " + n)
+        self.log(f"Duração prevista: {self.tl['total']:.1f}s · {len(self.tl['cards'])} cards")
+        return self.tl
+
+    def cut_signature(self) -> str:
+        """Identifica o corte (sem os cards): se não mudou, o vídeo base é reaproveitado."""
+        data = [{k: it.get(k) for k in ("kind", "take", "intervals", "boxes", "apoios")} for it in self.tl["items"]]
+        return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    def cards_signature(self) -> str:
+        motion = config.ASSETS_DIR / "motion.html"      # mudou o desenho? refaz os frames
+        data = {"cards": self.tl["cards"], "paleta": self.plan.get("paleta"),
+                "estilo": self.tl.get("estilo"), "motion": motion.stat().st_mtime_ns}
+        return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    def captions(self, force: bool = False) -> dict:
+        """Legendas do trabalho (criadas da linha do tempo, editáveis na aba Legendas)."""
+        return captions.for_job(self.dir, self.tl, force=force)
+
+    def render(self, out_file: Path | None = None) -> Path:
+        work = self.dir / "render"
+        work.mkdir(exist_ok=True)
+        base_f, sig_f = work / "base.mp4", work / "base.sig"
+        sig = self.cut_signature()
+        if base_f.exists() and sig_f.exists() and sig_f.read_text().strip() == sig:
+            self.log("Cortes não mudaram: reaproveitando o vídeo base.")
+            base = base_f
+        else:
+            base = render.build_base(self.tl, base_f, self.progress)
+            sig_f.write_text(sig)
+
+        ov_dir, ov_sig_f = work / "ov", work / "ov.sig"
+        csig = self.cards_signature()
+        janelas = ov_dir / "janelas.json"
+        if janelas.exists() and ov_sig_f.exists() and ov_sig_f.read_text().strip() == csig:
+            self.log("Cards não mudaram: reaproveitando os motion graphics.")
+            ov = [(a, b, Path(d)) for a, b, d in media.load_json(janelas)]
+        else:
+            ov = render.render_overlay(self.tl["cards"], self.plan["paleta"], self.tl["total"], ov_dir,
+                                       self.progress, self.est)
+            if ov:
+                media.save_json([[a, b, str(d)] for a, b, d in ov], janelas)
+                ov_sig_f.write_text(csig)
+
+        ass = None
+        doc = self.captions()
+        if doc.get("ligada", True) and doc.get("linhas"):
+            if not captions.fonte_ok():
+                self.log(f"Fonte da legenda não encontrada em {config.LEGENDA_TTF.name}: saindo sem legenda.")
+            else:
+                pasta = work / "legenda"          # só o .ass e a fonte: o libass lê a pasta inteira
+                pasta.mkdir(exist_ok=True)
+                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass")
+                self.log(f"Legenda: {len(doc['linhas'])} blocos em Montserrat Bold.")
+        sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log)
+        out = out_file or (self.dir / f"{safe_name(self.name)} - Reels FINAL.mp4")
+        render.compose(base, ov, out, self.progress, ass=ass, sfx=sfx)
+        self.out = out
+        return out
+
+    # ---------------------------------------------------------------- checagem
+    def verify(self) -> dict:
+        out = self.out
+        info = media.probe(out)
+        wav = media.extract_audio(str(out), self.dir / "render" / "final.wav")
+        words = analysis.transcribe(wav, model=config.WHISPER_MODEL_CHECK)
+        missing = self._missing_words(words)
+        audio, sr = media.load_wav(wav)
+        lufs = self._loudness(audio)
+        # sincronia: compara a entrada de cada card com a palavra falada no vídeo final
+        sync = []
+        for c in self.tl["cards"][:12]:
+            hit = next((w for w in words if timeline.norm(w["w"]) == timeline.norm(c["palavra"])
+                        and abs(w["s"] - c["t0"]) < 1.2), None)
+            if hit:
+                sync.append(round(hit["s"] - c["t0"], 3))
+        sheet = self._sheet()
+        res = {"duracao": round(info["duration"], 2), "resolucao": f"{info['width']}x{info['height']}",
+               "fps": round(info["fps"], 2), "lufs": round(lufs, 1), "palavras_faltando": missing[:10],
+               "sincronia_max": max((abs(x) for x in sync), default=None), "contact_sheet": str(sheet)}
+        media.save_json(res, self.dir / "checagem.json")
+        return res
+
+    NUM = {"0": "zero", "1": "um", "2": "dois", "3": "tres", "4": "quatro", "5": "cinco", "6": "seis",
+           "7": "sete", "8": "oito", "9": "nove", "10": "dez", "1o": "primeiro", "2o": "segundo", "3o": "terceiro"}
+
+    def _missing_words(self, said_words: list[dict]) -> list[str]:
+        """Palavras do plano que não aparecem no áudio final.
+
+        Tolerante: o Whisper grafa de formas diferentes a cada passada
+        (NutriMax/Nutrimaxi, estoque/stock, 2/dois). Só acusa quando nada parecido
+        aparece por perto — o caso real de palavra cortada pela edição.
+        """
+        from difflib import SequenceMatcher
+        n = lambda w: self.NUM.get(timeline.norm(w), timeline.norm(w))
+        said = [n(w["w"]) for w in said_words]
+        plan = [(w["w"], n(w["w"])) for w in self.tl["words"]]
+        said = [s for s in said if s]
+        plan = [p for p in plan if p[1]]
+        missing = []
+        for i, (orig, token) in enumerate(plan):
+            pos = int(i * len(said) / max(1, len(plan)))
+            win = said[max(0, pos - 6): pos + 7]
+            best = max((SequenceMatcher(None, token, s).ratio() for s in win), default=0.0)
+            if best < 0.5:
+                missing.append(orig)
+        return missing
+
+    def _loudness(self, audio: np.ndarray) -> float:
+        r = media.run([config.FFMPEG, "-v", "info", "-i", str(self.out), "-af", "loudnorm=print_format=summary",
+                       "-f", "null", "-"], check=False)
+        txt = r.stderr.decode("utf-8", "replace")
+        m = re.search(r"Input Integrated:\s*(-?\d+\.?\d*)", txt)
+        return float(m.group(1)) if m else float("nan")
+
+    def _sheet(self) -> Path:
+        dur = media.probe(self.out)["duration"]
+        times = sorted({round(min(dur - 0.1, max(0.1, c["t0"] + 0.45)), 2) for c in self.tl["cards"]})
+        while len(times) < 12:
+            t = round(dur * (len(times) + 0.5) / 12, 2)
+            if t not in times:
+                times.append(t)
+            else:
+                break
+        times = sorted(times)[:12]
+        items = [(f"t={t:.1f}s", str(self.out), t) for t in times]
+        return analysis.contact_sheet(items, self.dir / f"{safe_name(self.name)} - contact sheet.jpg")
+
+    # ---------------------------------------------------------------- relatório
+    def report(self, check: dict, edits: int = 0) -> Path:
+        p = self.plan
+        L = [f"# {self.name} — relatório de edição", "",
+             f"**Vídeo:** {self.out.name} — {check['resolucao']}, {check['fps']:.0f} fps, {check['duracao']:.1f}s",
+             f"**Estilo:** {estilo.descricao(self.est)}",
+             f"**Plano criativo:** {p['_origem']['fonte']} ({p['_origem'].get('tokens', 0):,} tokens)".replace(",", "."),
+             f"**Paleta:** {p['paleta']['primaria']} / {p['paleta']['secundaria']}", "",
+             "## Sequência"]
+        for s in p["sequencia"]:
+            L.append(f"- {s['take']}: {', '.join(s['frases'])}" + (f" · apoio {s['apoio']}" if s["apoio"] else ""))
+        L += ["", "## Trechos removidos"] + [f"- {r['frase']}: {r['motivo']}" for r in p.get("removidos", [])]
+        L += ["", "## Cards (confira os textos)"]
+        for c in self.tl["cards"]:
+            txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), *c.get("itens", [])] if x)
+            L.append(f"- {c['t0']:.1f}s [{c['tipo']}] {txt}")
+        if self.cortes_tempo:
+            L += ["", f"## Cortado para caber em {self.est['dur_max']:.0f} s"]
+            L += [f"- {c['frase']} ({c['motivo']}) → {c['total']:.1f}s" for c in self.cortes_tempo]
+        if self.sons:
+            L += ["", "## Efeitos sonoros"]
+            L += [f"- {e['t']:.2f}s {e['tipo']} — {e['motivo']}" for e in self.sons]
+        L += ["", "## Checagem",
+              f"- Loudness: {check['lufs']} LUFS",
+              f"- Palavras a conferir na retranscrição: {', '.join(check['palavras_faltando']) or 'nenhuma'}",
+              f"- Sincronia máxima dos cards: {check['sincronia_max'] if check['sincronia_max'] is not None else 'n/d'} s"]
+        if self.tl["notes"]:
+            L += ["", "## Avisos"] + [f"- {n}" for n in self.tl["notes"]]
+        if p.get("observacoes"):
+            L += ["", "## Observações do plano", p["observacoes"]]
+        f = self.dir / f"{safe_name(self.name)} - relatório.md"
+        f.write_text("\n".join(L), encoding="utf-8")
+        memory.add_example(self.name, p, edits)
+        return f
+
+    def deliver(self, dest_dir: Path) -> list[Path]:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        got = []
+        for f in [self.out, self.dir / f"{safe_name(self.name)} - relatório.md",
+                  self.dir / f"{safe_name(self.name)} - contact sheet.jpg"]:
+            if f.exists():
+                d = dest_dir / f.name
+                shutil.copy(f, d)
+                got.append(d)
+        return got
