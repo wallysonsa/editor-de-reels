@@ -921,9 +921,9 @@ class ContaDialog(tk.Toplevel):
 
     OPCOES = [
         ("auto", "Automático (recomendado)",
-         "Usa o Claude Code se estiver instalado; se não, a chave da API."),
-        ("assinatura", "Claude Code (minha assinatura)",
-         "Precisa do app Claude instalado e logado na sua conta. Consome a sua assinatura."),
+         "Usa a sua assinatura se ela estiver conectada; se não, a chave da API."),
+        ("assinatura", "Minha assinatura Claude",
+         "Entra na sua conta Claude e usa a sua assinatura. Nada para digitar aqui."),
         ("api", "Chave da API (console.anthropic.com)",
          "Consome os seus tokens, por uso. A chave fica criptografada só neste Windows."),
         ("offline", "Offline (sem Claude)",
@@ -958,6 +958,27 @@ class ContaDialog(tk.Toplevel):
             tk.Label(self, text=ajuda, bg=PANEL, fg=MUTED, font=("Segoe UI", 8),
                      wraplength=430, justify="left").pack(anchor="w", padx=24)
 
+        # ---------------- assinatura
+        self.caixa_ass = ttk.Frame(self, style="Card.TFrame", padding=12)
+        self.caixa_ass.pack(fill="x", pady=(12, 0))
+        tk.Label(self.caixa_ass, text="Minha assinatura Claude", bg=CARD, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        self.lbl_ass = tk.Label(self.caixa_ass, text="Conferindo…", bg=CARD, fg=MUTED,
+                                font=("Segoe UI", 9), wraplength=430, justify="left")
+        self.lbl_ass.pack(anchor="w", pady=(3, 6))
+        linha_ass = ttk.Frame(self.caixa_ass, style="Card.TFrame")
+        linha_ass.pack(fill="x")
+        self.btn_entrar = ttk.Button(linha_ass, text="Entrar na minha conta Claude",
+                                     command=self._entrar)
+        self.btn_entrar.pack(side="left")
+        self.btn_sair = ttk.Button(linha_ass, text="Sair", command=self._sair)
+        self.btn_sair.pack(side="left", padx=(6, 0))
+        tk.Label(self.caixa_ass, text="Abre o login oficial da Anthropic no seu navegador. "
+                                      "Este programa não vê a sua senha.",
+                 bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=430,
+                 justify="left").pack(anchor="w", pady=(6, 0))
+
+        # ---------------- chave da API
         self.caixa = ttk.Frame(self, style="Card.TFrame", padding=12)
         self.caixa.pack(fill="x", pady=(12, 0))
         tk.Label(self.caixa, text="Chave da API", bg=CARD, fg=MUTED,
@@ -983,12 +1004,61 @@ class ContaDialog(tk.Toplevel):
         tk.Label(self, text=f"código {versao.CODIGO} · instalador {arranque.versao_runtime()}",
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
         self._pintar()
+        self._conferir_assinatura()
 
     def _pintar(self):
         usa_chave = self.var_modo.get() in ("auto", "api")
         estado = "normal" if usa_chave else "disabled"
         self.ent.config(state=estado)
         self.btn_teste.config(state=estado)
+        usa_ass = self.var_modo.get() in ("auto", "assinatura")
+        self.btn_entrar.config(state="normal" if usa_ass else "disabled")
+
+    def _conferir_assinatura(self):
+        """Pergunta ao Claude Code se ele está logado. Não gasta token, mas demora
+        alguns segundos, então roda fora da interface."""
+        self.lbl_ass.config(text="Conferindo…", fg=MUTED)
+        self.btn_sair.config(state="disabled")
+
+        def trabalho():
+            cands = config.claude_candidatos()
+            if not cands:
+                res = (False, "O Claude Code não está nesta máquina. Instale em "
+                              f"{conta.URL_CLAUDE_CODE} para usar a sua assinatura.")
+            else:
+                logado = any(conta.cli_logado(e) is True for e in cands)
+                res = ((True, "Conectada. O programa vai usar a sua assinatura.") if logado
+                       else (False, "Claude Code instalado, mas sem login. "
+                                    "Clique em Entrar na minha conta Claude."))
+            self.after(0, lambda: self._mostrar_assinatura(*res))
+
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _mostrar_assinatura(self, ok: bool, msg: str):
+        if not self.winfo_exists():
+            return
+        self.lbl_ass.config(text=msg, fg=OK if ok else WARN)
+        self.btn_sair.config(state="normal" if ok else "disabled")
+
+    def _entrar(self):
+        try:
+            conta.entrar()
+        except RuntimeError as e:
+            messagebox.showwarning("Minha assinatura", str(e))
+            return
+        messagebox.showinfo(
+            "Minha assinatura",
+            "Abri o login do Claude numa janela própria.\n\n"
+            "Entre na sua conta por lá (o navegador vai abrir) e depois volte aqui: "
+            "eu confiro sozinho quando você fechar este aviso.")
+        self._conferir_assinatura()
+
+    def _sair(self):
+        if not messagebox.askyesno("Minha assinatura",
+                                   "Desconectar a sua conta Claude deste computador?"):
+            return
+        conta.sair()
+        self._conferir_assinatura()
 
     def _testar(self):
         self.lbl_teste.config(text="Testando…", fg=MUTED)

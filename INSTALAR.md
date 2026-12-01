@@ -33,15 +33,21 @@ renderizar) é feito na sua máquina, sem internet.
 Cada instalação usa a conta de quem está nela. Na lateral do programa, clique em
 **Minha conta…** e escolha:
 
-### Opção A — Claude Code (a sua assinatura)
+### Opção A — a sua assinatura Claude (recomendado)
 
-1. Baixe o app Claude em [claude.ai/download](https://claude.ai/download) e entre com a
-   sua conta (Pro ou Max).
-2. No editor, deixe a opção **Automático** ou **Claude Code**.
+1. Tenha o Claude nesta máquina: [claude.ai/download](https://claude.ai/download). Serve o
+   app ou o Claude Code — os dois trazem o CLI que o editor usa.
+2. No editor: **Minha conta… → Entrar na minha conta Claude**. Abre o login oficial da
+   Anthropic no seu navegador; entre com a sua conta (Pro ou Max).
+3. Volte ao editor. Ele confere sozinho e mostra **Conectada**.
 
-O programa encontra o Claude Code sozinho e usa a sua assinatura. Não tem nada para
-digitar e não aparece cobrança extra: o plano criativo entra no consumo normal da sua
-assinatura.
+> **Estar logado no app do Claude não basta.** O app guarda a conta dele num lugar que um
+> programa de fora não consegue ler, então o passo 2 é um login separado, uma vez só por
+> computador. Sem ele o programa avisa que falta o login e cai no modo offline, em vez de
+> quebrar no meio da edição.
+
+Não tem nada para digitar e não aparece cobrança extra: o plano criativo entra no consumo
+normal da sua assinatura. O editor nunca vê a sua senha — quem faz o login é o Claude.
 
 ### Opção B — Chave da API (você paga por uso)
 

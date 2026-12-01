@@ -48,13 +48,19 @@ Cada instalação usa a conta do seu próprio dono, em **Minha conta…**. São 
 
 | Opção | Como funciona |
 |---|---|
-| **Claude Code** | usa a assinatura Claude já logada na máquina. Nada a configurar |
+| **Minha assinatura Claude** | um clique em **Entrar na minha conta Claude** e o programa usa a sua assinatura Pro/Max |
 | **Chave da API** | a chave da pessoa, guardada criptografada com a DPAPI do Windows |
 | **Offline** | o plano sai de regras locais, sem gastar nada. Você ajusta na revisão |
 
+A assinatura precisa do Claude nesta máquina ([claude.ai/download](https://claude.ai/download))
+e de um login, uma vez só, pelo botão do próprio editor. **Estar logado no app do Claude não
+basta**: o app guarda a conta num lugar que um programa de fora não lê. O editor confere o
+login antes de pedir o plano, então não quebra no meio da edição por causa disso — na pior
+hipótese avisa e segue offline.
+
 Em *automático* o programa prefere a assinatura, que já está paga, e cai para a chave
-depois. Sem nenhuma das duas, ele roda offline — o programa funciona assim, só sem o
-plano criativo do Claude.
+depois. Sem nenhuma das duas, ele roda offline — funciona assim, só sem o plano criativo
+do Claude.
 
 A chave nunca sai da máquina. Os vídeos também não: na chamada do plano vão só a
 transcrição da fala e um mosaico de frames pequenos, para a conta de quem está usando.

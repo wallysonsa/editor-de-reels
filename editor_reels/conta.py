@@ -140,6 +140,44 @@ def cli_logado(exe: str, timeout: int = 25) -> bool | None:
         return None
 
 
+URL_CLAUDE_CODE = "https://claude.ai/download"
+
+
+def entrar(ao_terminar=None) -> str:
+    """Abre o login da assinatura Claude, na conta de quem está no computador.
+
+    Roda `claude auth login --claudeai`, que é o login oficial: abre o navegador na
+    página da Anthropic, a pessoa entra na conta DELA, e a credencial fica guardada
+    nesta máquina pelo próprio Claude Code. Este programa nunca vê senha nem token.
+
+    Precisa de janela própria: o login mostra um endereço e espera a confirmação.
+    Devolve o exe usado, ou levanta erro se não há Claude Code nesta máquina.
+    """
+    cands = config.claude_candidatos()
+    if not cands:
+        raise RuntimeError("O Claude Code não está nesta máquina. "
+                           f"Instale em {URL_CLAUDE_CODE} e tente de novo.")
+    exe = cands[0]
+    subprocess.Popen([exe, "auth", "login", "--claudeai"],
+                     creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+    if ao_terminar:
+        ao_terminar(exe)
+    return exe
+
+
+def sair() -> bool:
+    """Desconecta a assinatura desta máquina (`claude auth logout`)."""
+    for exe in config.claude_candidatos():
+        if cli_logado(exe) is True:
+            try:
+                subprocess.run([exe, "auth", "logout"], capture_output=True, timeout=60,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                return True
+            except Exception:
+                return False
+    return False
+
+
 def _assinatura() -> tuple[str, str] | None:
     """O primeiro Claude Code utilizável: (exe, aviso). None se todos estão sem login."""
     incerto = None
