@@ -2,7 +2,7 @@
 
 Simula uma versão nova do código instalada ao lado do .exe, confirma que o programa
 passa a carregar dela, e depois confirma que, removida a camada, ele volta para a versão
-embutida. É o teste que garante que a atualização de 250 KB realmente pega.
+embutida. É o teste que garante que a atualização de 360 KB realmente pega.
 
     python empacotar\\testar_atualizacao.py
     python empacotar\\testar_atualizacao.py "C:\\caminho\\para\\editar-cli.exe"

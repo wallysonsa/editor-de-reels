@@ -5,10 +5,10 @@ O programa é dividido em duas camadas, e é isso que faz a atualização ser f�
 | Camada | O que tem dentro | Tamanho | Com que frequência muda |
 |---|---|---|---|
 | **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelos do Whisper | ~3 GB | Quase nunca — só quando entra biblioteca nova |
-| **Código** | os 16 arquivos do editor (`editor_reels\`) | ~250 KB | Toda vez que você muda algo |
+| **Código** | os 17 arquivos do editor e os assets (`editor_reels\`) | 360 KB de download | Toda vez que você muda algo |
 
 Quando você mexe no editor, muda só a segunda camada. Então a atualização que chega
-em quem usa tem ~250 KB, não 3 GB.
+em quem usa é um download de 360 KB, não de 3 GB.
 
 ---
 
@@ -35,7 +35,7 @@ git add -A; git commit -m "ajuste no card de CTA"; git push
 ```
 
 **No computador de quem usa:** a pessoa clica em **Atualizar**, na lateral do programa.
-Ele compara a versão, mostra a sua nota, baixa ~250 KB e pede para fechar e abrir.
+Ele compara a versão, mostra a sua nota, baixa 360 KB e pede para fechar e abrir.
 Pronto. Ninguém reinstala nada.
 
 O código novo fica em `%LOCALAPPDATA%\EditorDeReels\codigo\1.0.1\`, ao lado da versão
@@ -81,8 +81,8 @@ instalador.
 
 | Você mudou… | Sobe versão em | A pessoa… |
 |---|---|---|
-| código do editor | `versao.py` + `empacotar\versao.json` | clica em **Atualizar** (~250 KB) |
-| biblioteca, ffmpeg, modelo | `runtime.json` + `RUNTIME_MINIMO` | instala o setup novo (~1,5 GB) |
+| código do editor | `versao.py` + `empacotar\versao.json` | clica em **Atualizar** (360 KB) |
+| biblioteca, ffmpeg, modelo | `runtime.json` + `RUNTIME_MINIMO` | instala o setup novo (2,1 GB) |
 | nada (só teste) | nada | não recebe nada |
 
 ---

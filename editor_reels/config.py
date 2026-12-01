@@ -25,7 +25,7 @@ else:
 
 # Os assets (motion.html, fontes) andam com o CÓDIGO, não com o runtime: ficam ao lado
 # deste arquivo, seja na pasta do projeto, no codigo_base do .exe ou numa atualização
-# baixada. Assim mudar o desenho dos cards entra nos 250 KB da atualização.
+# baixada. Assim mudar o desenho dos cards entra nos 360 KB da atualização.
 ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 
 DATA_DIR = APP_DIR / "dados"            # memória, preferências, exemplos
