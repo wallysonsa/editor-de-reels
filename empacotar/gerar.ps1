@@ -1,4 +1,4 @@
-# Gera o instalador do Editor de Reels, do zero.
+﻿# Gera o instalador do Editor de Reels, do zero.
 #
 # Rode da raiz do projeto:
 #     powershell -ExecutionPolicy Bypass -File empacotar\gerar.ps1

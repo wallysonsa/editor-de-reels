@@ -11,10 +11,13 @@ Chrome, nem Git.**
 
 ## 1. Instalar
 
-Dois cliques em **EditorDeReels-Setup-1.0.0.exe** → Avançar → Instalar.
+Baixe em **[github.com/wallysonsa/editor-de-reels/releases/latest](https://github.com/wallysonsa/editor-de-reels/releases/latest)**
+— é sempre a versão mais nova, no mesmo endereço.
+
+Dois cliques no arquivo baixado → Avançar → Instalar.
 
 - Não pede senha de administrador (instala em `%LOCALAPPDATA%\Programs\Editor de Reels`).
-- Ocupa cerca de 3 GB em disco.
+- Ocupa cerca de 2,8 GB em disco.
 - O Windows pode mostrar "Windows protegeu o seu PC" — é só porque o instalador não tem
   assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**.
 - Cria atalho na área de trabalho e no Menu Iniciar.

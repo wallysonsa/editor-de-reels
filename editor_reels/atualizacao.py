@@ -1,6 +1,6 @@
 """Procura, baixa e instala uma versão nova do código do editor.
 
-Só o código viaja (~200 KB): o runtime pesado fica como está. Se a versão nova precisar
+Só o código viaja (360 KB): o runtime pesado fica como está. Se a versão nova precisar
 de uma biblioteca que este .exe não tem, o programa diz que é preciso baixar o
 instalador novo em vez de atualizar por aqui.
 
@@ -9,7 +9,9 @@ Nada é baixado sem o usuário mandar, e só dos endereços do próprio reposit�
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import tempfile
 import urllib.request
 import zipfile
@@ -23,6 +25,25 @@ HOSTS_PERMITIDOS = ("raw.githubusercontent.com", "codeload.github.com", "github.
 MANIFESTO = f"https://raw.githubusercontent.com/{versao.REPO}/{versao.RAMO}/empacotar/versao.json"
 ZIP_PADRAO = f"https://codeload.github.com/{versao.REPO}/zip/refs/heads/{versao.RAMO}"
 CODIGO_DIR = arranque.app_dir() / "codigo"
+
+
+def _apagar(p: Path) -> None:
+    """Apaga uma camada de código, mesmo marcada como somente leitura.
+
+    O Windows nega apagar arquivo ou pasta com o atributo ReadOnly, e antivírus,
+    backup e cópia de pasta marcada assim deixam a camada nesse estado. Sem isto a
+    atualização morria com "Acesso negado" na mão de quem usa.
+    """
+    if not p.exists():
+        return
+    for f in list(p.rglob("*")) + [p]:
+        try:
+            os.chmod(f, stat.S_IWRITE)
+        except OSError:
+            pass
+    shutil.rmtree(p, ignore_errors=True)
+    if p.exists():
+        raise RuntimeError(f"Não deu para apagar {p.name}. Feche o programa e tente de novo.")
 
 
 def _partes(v: str) -> tuple:
@@ -82,8 +103,7 @@ def instalar(info: dict, log=print) -> str:
 
     CODIGO_DIR.mkdir(parents=True, exist_ok=True)
     alvo = CODIGO_DIR / str(info["codigo"])
-    if alvo.exists():
-        shutil.rmtree(alvo)
+    _apagar(alvo)
 
     with tempfile.TemporaryDirectory(dir=str(CODIGO_DIR)) as tmp:
         tmp = Path(tmp)
@@ -117,7 +137,10 @@ def _limpar_antigas(manter: int = 2) -> None:
     camadas = sorted((d for d in CODIGO_DIR.iterdir() if d.is_dir()),
                      key=lambda d: _partes(d.name), reverse=True)
     for d in camadas[manter:]:
-        shutil.rmtree(d, ignore_errors=True)
+        try:
+            _apagar(d)
+        except RuntimeError:
+            pass   # camada velha presa: não é motivo para falhar a atualização
 
 
 def voltar_anterior() -> str:
@@ -125,6 +148,6 @@ def voltar_anterior() -> str:
     camadas = arranque.camadas()
     if not camadas:
         return "embutida"
-    shutil.rmtree(camadas[0][1], ignore_errors=True)
+    _apagar(camadas[0][1])
     restantes = arranque.camadas()
     return restantes[0][0] if restantes else "embutida"

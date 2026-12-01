@@ -2,8 +2,12 @@
 
 São dois caminhos, e cada pessoa usa o seu:
 
-  "assinatura" — o Claude Code instalado na máquina, logado na conta da própria
+  "assinatura" — o Claude Code instalado na máquina E logado na conta da própria
                  pessoa. Consome a assinatura dela (Pro/Max). Nada para digitar aqui.
+                 Atenção: estar instalado não basta. O app do Claude guarda a conta
+                 dele num lugar que um programa de fora não lê, então um CLI que
+                 nunca recebeu `claude /login` responde "Not logged in". Por isso
+                 este módulo confere o login antes de escolher este caminho.
   "api"        — a chave da API da própria pessoa (console.anthropic.com), guardada
                  criptografada neste Windows. Consome os tokens dela, por uso.
 
@@ -16,6 +20,7 @@ import base64
 import ctypes
 import json
 import os
+import subprocess
 from ctypes import wintypes
 from pathlib import Path
 
@@ -116,6 +121,37 @@ def tem_assinatura() -> bool:
 
 
 # ------------------------------------------------------------------ qual caminho usar
+def cli_logado(exe: str, timeout: int = 25) -> bool | None:
+    """Este Claude Code está logado? True, False, ou None quando não deu para saber.
+
+    Usa `claude auth status`, que não gasta token nenhum. Sem esta checagem o
+    programa escolhia um CLI sem login e só descobria no meio do pedido do plano,
+    com um erro que não explicava nada a quem usa.
+    """
+    try:
+        r = subprocess.run([exe, "auth", "status"], capture_output=True, timeout=timeout,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        txt = r.stdout.decode("utf-8", "replace")
+        i, j = txt.find("{"), txt.rfind("}")
+        if i < 0 or j <= i:
+            return None          # versão antiga do CLI, sem `auth status`
+        return bool(json.loads(txt[i:j + 1]).get("loggedIn"))
+    except Exception:
+        return None
+
+
+def _assinatura() -> tuple[str, str] | None:
+    """O primeiro Claude Code utilizável: (exe, aviso). None se todos estão sem login."""
+    incerto = None
+    for exe in config.claude_candidatos():
+        estado = cli_logado(exe)
+        if estado is True:
+            return exe, ""
+        if estado is None and incerto is None:
+            incerto = exe       # não deu para confirmar: tenta, melhor que desistir
+    return (incerto, "login não confirmado") if incerto else None
+
+
 def resolver() -> tuple[str, str]:
     """Devolve (caminho, detalhe): ("assinatura", exe) | ("api", chave) | ("offline", motivo)."""
     modo = ler()["modo"]
@@ -124,20 +160,26 @@ def resolver() -> tuple[str, str]:
         return "offline", "escolhido nas configurações"
 
     if modo == "assinatura":
-        exe = config.find_claude()
-        return ("assinatura", exe) if exe else ("offline", "Claude Code não encontrado")
+        if not config.claude_candidatos():
+            return "offline", "Claude Code não está instalado"
+        a = _assinatura()
+        return ("assinatura", a[0]) if a else (
+            "offline", "o Claude Code desta máquina não está logado (rode: claude /login)")
 
     if modo == "api":
         k = chave_api()
         return ("api", k) if k else ("offline", "nenhuma chave da API cadastrada")
 
     # auto: a assinatura tem preferência (já está paga), depois a chave
-    exe = config.find_claude()
-    if exe:
-        return "assinatura", exe
+    a = _assinatura()
+    if a:
+        return "assinatura", a[0]
     k = chave_api()
     if k:
         return "api", k
+    if config.claude_candidatos():
+        return "offline", ("o Claude Code desta máquina não está logado e não há chave "
+                           "da API cadastrada")
     return "offline", "sem Claude Code e sem chave da API"
 
 

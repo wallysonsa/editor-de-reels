@@ -13,6 +13,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -21,6 +22,19 @@ RAIZ = Path(__file__).resolve().parent.parent
 EXE_PADRAO = RAIZ / "empacotar" / "dist" / "EditorDeReels" / "editar-cli.exe"
 CODIGO_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "EditorDeReels" / "codigo"
 VERSAO_FALSA = "99.0.0"
+
+
+def apagar(p: Path) -> None:
+    """Mesmo que o _apagar do atualizacao.py: o Windows nega apagar o que esta ReadOnly,
+    e copytree propaga esse atributo da pasta de origem."""
+    if not p.exists():
+        return
+    for f in list(p.rglob("*")) + [p]:
+        try:
+            os.chmod(f, stat.S_IWRITE)
+        except OSError:
+            pass
+    shutil.rmtree(p, ignore_errors=True)
 
 
 def camada_relatada(exe: Path) -> str:
@@ -38,8 +52,7 @@ def camada_relatada(exe: Path) -> str:
 def montar_camada() -> Path:
     """Copia o código atual como se fosse uma versão nova baixada."""
     alvo = CODIGO_DIR / VERSAO_FALSA
-    if alvo.exists():
-        shutil.rmtree(alvo)
+    apagar(alvo)
     alvo.mkdir(parents=True)
     shutil.copytree(RAIZ / "editor_reels", alvo / "editor_reels",
                     ignore=shutil.ignore_patterns("__pycache__"))
@@ -55,8 +68,7 @@ def montar_camada() -> Path:
 def montar_camada_futura() -> Path:
     """Uma camada que exige um instalador mais novo: o programa deve IGNORAR."""
     alvo = CODIGO_DIR / "99.9.9"
-    if alvo.exists():
-        shutil.rmtree(alvo)
+    apagar(alvo)
     shutil.copytree(CODIGO_DIR / VERSAO_FALSA, alvo)
     (alvo / "versao.json").write_text(
         json.dumps({"codigo": "99.9.9", "runtime_minimo": "999.0.0"}), encoding="utf-8")
@@ -89,14 +101,14 @@ def main() -> int:
         futura = montar_camada_futura()
         conferir("camada que exige instalador novo é ignorada",
                  camada_relatada(exe), VERSAO_FALSA)
-        shutil.rmtree(futura, ignore_errors=True)
+        apagar(futura)
 
-        shutil.rmtree(CODIGO_DIR / VERSAO_FALSA, ignore_errors=True)
+        apagar(CODIGO_DIR / VERSAO_FALSA)
         conferir("removida a camada, volta para a embutida",
                  camada_relatada(exe), "embutida")
     finally:
-        shutil.rmtree(CODIGO_DIR / VERSAO_FALSA, ignore_errors=True)
-        shutil.rmtree(CODIGO_DIR / "99.9.9", ignore_errors=True)
+        apagar(CODIGO_DIR / VERSAO_FALSA)
+        apagar(CODIGO_DIR / "99.9.9")
 
     print()
     if falhas:

@@ -16,6 +16,7 @@ runtime em empacotar/runtime.json.
 
     pyinstaller --noconfirm --clean empacotar/EditorDeReels.spec
 """
+import os
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs
@@ -39,6 +40,11 @@ ocultos = [
 
 binarios = collect_dynamic_libs("ctranslate2")
 dados = collect_data_files("faster_whisper")
+
+# Os classificadores do OpenCV. O analysis.py abre o haarcascade_frontalface_default.xml
+# por cv2.data.haarcascades, e o PyInstaller não segue esse caminho sozinho: sem isto a
+# detecção de rosto estourava em TODO take com apresentador, dentro do .exe.
+dados += [(s, d) for s, d in collect_data_files("cv2") if os.path.basename(d) == "data"]
 
 for pacote in ("playwright", "anthropic"):
     d, b, h = collect_all(pacote)

@@ -10,11 +10,15 @@ corte, legenda, som e render são locais.
 
 ## Instalar
 
-Baixe o instalador e dê dois cliques. Não precisa de Python, ffmpeg, Chrome nem baixar
-modelo no primeiro uso: tudo vem dentro.
+### [⬇ Baixar o instalador](https://github.com/wallysonsa/editor-de-reels/releases/latest)
 
-Instala em `%LOCALAPPDATA%\Programs`, sem pedir senha de administrador. Passo a passo e
-solução de problemas em **[INSTALAR.md](INSTALAR.md)**.
+Dois cliques no arquivo baixado e pronto. Não precisa de Python, ffmpeg, Chrome nem
+baixar modelo no primeiro uso: tudo vem dentro.
+
+Instala em `%LOCALAPPDATA%\Programs`, sem pedir senha de administrador. O Windows pode
+mostrar "Windows protegeu o seu PC" porque o instalador não é assinado — **Mais
+informações** → **Executar assim mesmo**. Passo a passo e solução de problemas em
+**[INSTALAR.md](INSTALAR.md)**.
 
 Para conferir se a instalação ficou completa:
 

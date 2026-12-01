@@ -131,25 +131,40 @@ FFPROBE = _find("ffprobe", [r"C:\ffmpeg\bin\ffprobe.exe"])
 CHROME = _find_chrome()
 
 
-def find_claude() -> str | None:
-    """Claude Code CLI: o do PATH ou o mais novo que vem com o app Claude."""
+def claude_candidatos() -> list[str]:
+    """Todos os Claude Code desta máquina, do mais provável para o menos.
+
+    Devolve lista porque "existe" não é "serve": o CLI do PATH pode estar sem login
+    enquanto outro está logado. Quem escolhe é o conta.py, que testa cada um.
+    """
+    achados = []
     p = shutil.which("claude")
     if p:
-        return p
+        achados.append(p)
     local = os.environ.get("LOCALAPPDATA", "")
     cands = glob.glob(os.path.join(local, "Claude-Data", "*", "claude-code", "*", "*", "claude.exe"))
     cands += glob.glob(os.path.join(os.path.expanduser("~"), ".local", "bin", "claude.exe"))
-    if not cands:
-        return None
 
     def ver(path: str):
-        parts = Path(path).parts
-        for part in parts:
+        for part in Path(path).parts:
             if part.count(".") == 2 and part.replace(".", "").isdigit():
                 return tuple(int(x) for x in part.split("."))
         return (0,)
 
-    return max(cands, key=lambda c: (ver(c), os.path.getmtime(c)))
+    achados += sorted(cands, key=lambda c: (ver(c), os.path.getmtime(c)), reverse=True)
+    vistos, saida = set(), []
+    for c in achados:
+        k = os.path.normcase(os.path.abspath(c))
+        if k not in vistos:
+            vistos.add(k)
+            saida.append(c)
+    return saida
+
+
+def find_claude() -> str | None:
+    """O primeiro Claude Code encontrado, sem olhar se está logado."""
+    c = claude_candidatos()
+    return c[0] if c else None
 
 
 CLAUDE_MODEL = "claude-opus-5-5"
@@ -158,8 +173,10 @@ CLAUDE_MODEL = "claude-opus-5-5"
 # coisa (às vezes em três palavras no lugar de uma); custa ~0,8x o tempo do áudio.
 WHISPER_MODEL = "medium"
 WHISPER_BEAM = 5
-# a retranscrição de checagem só procura palavra cortada: o modelo pequeno dá conta
-WHISPER_MODEL_CHECK = "small"
+# A retranscrição de checagem só procura palavra cortada pela edição. Usava o modelo
+# pequeno, mas carregar um segundo modelo custava 464 MB no instalador e mais RAM do
+# que os poucos segundos que economizava. Reaproveita o "medium", que já está na memória.
+WHISPER_MODEL_CHECK = WHISPER_MODEL
 
 
 def whisper_path(nome: str) -> str:

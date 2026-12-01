@@ -5,7 +5,8 @@ from pathlib import Path
 from huggingface_hub import snapshot_download
 
 DESTINO = Path(__file__).resolve().parent / "vendor" / "modelos"
-MODELOS = {"medium": "Systran/faster-whisper-medium", "small": "Systran/faster-whisper-small"}
+# So o medium: e o unico que o programa usa (WHISPER_MODEL e WHISPER_MODEL_CHECK).
+MODELOS = {"medium": "Systran/faster-whisper-medium"}
 
 for nome, repo in MODELOS.items():
     alvo = DESTINO / nome

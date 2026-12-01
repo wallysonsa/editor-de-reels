@@ -155,10 +155,32 @@ def autoteste() -> int:
         return "responde"
 
     def t_numpy_cv2():
+        """Exercita o que o programa realmente pede do OpenCV, não só o import.
+
+        O classificador de rosto é o ponto fraco: ele é aberto por um caminho de dados
+        (cv2.data.haarcascades) que o empacotador não segue sozinho. Já veio faltando
+        uma vez, e o programa quebrava em todo take com apresentador.
+        """
         import cv2
         import numpy as np
-        img = np.zeros((40, 40, 3), dtype=np.uint8)
-        return f"cv2 {cv2.__version__}, numpy {np.__version__}, kmeans/resize {cv2.resize(img, (8, 8)).shape}"
+        img = np.zeros((120, 120, 3), dtype=np.uint8)
+        cv2.resize(img, (8, 8))
+
+        # cores dominantes: o mesmo kmeans do planner
+        amostra = np.float32(np.random.RandomState(0).randint(0, 255, (200, 3)))
+        cv2.kmeans(amostra, 3, None,
+                   (cv2.TERM_CRITERIA_EPS + cv2.TERM_CRITERIA_MAX_ITER, 10, 1.0),
+                   3, cv2.KMEANS_PP_CENTERS)
+
+        # detecção de rosto: o arquivo tem de estar no pacote E carregar
+        arq = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"
+        if not Path(arq).exists():
+            raise FileNotFoundError(f"classificador de rosto não embutido: {arq}")
+        c = cv2.CascadeClassifier(arq)
+        if c.empty():
+            raise RuntimeError(f"classificador de rosto não carregou: {arq}")
+        c.detectMultiScale(cv2.cvtColor(img, cv2.COLOR_RGB2GRAY), 1.1, 5, minSize=(60, 60))
+        return f"cv2 {cv2.__version__}, numpy {np.__version__}, kmeans + rosto + resize"
 
     def t_whisper():
         # mesmo caminho do programa: o áudio é decodificado pelo ffmpeg e entra como
@@ -235,6 +257,16 @@ def autoteste() -> int:
         print(f"{len(falhas)} de {len(resultados)} falharam: {', '.join(falhas)}")
         return 1
     print(f"Tudo certo: {len(resultados)} de {len(resultados)}. Esta instalação está completa.")
+    # A instalação estar completa não quer dizer que o Claude esteja ligado: a conta é de
+    # quem usa. Sem conta o programa edita offline, então isto é aviso, não falha.
+    from editor_reels import conta
+    if conta.resolver()[0] == "offline":
+        print()
+        print("Só o Claude não está ligado nesta máquina:")
+        print(f"  {conta.descrever()}")
+        print("  Abra o programa, clique em \"Minha conta…\" e cadastre uma chave da API,")
+        print("  ou rode  claude /login  se você tem assinatura Claude.")
+        print("  Sem isso o programa edita no modo offline, com plano por regras locais.")
     return 0
 
 
