@@ -4,11 +4,11 @@ O programa é dividido em duas camadas, e é isso que faz a atualização ser f�
 
 | Camada | O que tem dentro | Tamanho | Com que frequência muda |
 |---|---|---|---|
-| **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelos do Whisper | ~3 GB | Quase nunca — só quando entra biblioteca nova |
+| **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelo do Whisper | 1,7 GB para baixar, 2,8 GB instalados | Quase nunca — só quando entra biblioteca nova |
 | **Código** | os 17 arquivos do editor e os assets (`editor_reels\`) | 360 KB de download | Toda vez que você muda algo |
 
 Quando você mexe no editor, muda só a segunda camada. Então a atualização que chega
-em quem usa é um download de 360 KB, não de 3 GB.
+em quem usa é um download de 360 KB, não de 1,7 GB.
 
 ---
 
@@ -82,7 +82,7 @@ instalador.
 | Você mudou… | Sobe versão em | A pessoa… |
 |---|---|---|
 | código do editor | `versao.py` + `empacotar\versao.json` | clica em **Atualizar** (360 KB) |
-| biblioteca, ffmpeg, modelo | `runtime.json` + `RUNTIME_MINIMO` | instala o setup novo (2,1 GB) |
+| biblioteca, ffmpeg, modelo | `runtime.json` + `RUNTIME_MINIMO` | instala o setup novo (1,7 GB) |
 | nada (só teste) | nada | não recebe nada |
 
 ---

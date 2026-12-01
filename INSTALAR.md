@@ -14,7 +14,7 @@ Chrome, nem Git.**
 Baixe em **[github.com/wallysonsa/editor-de-reels/releases/latest](https://github.com/wallysonsa/editor-de-reels/releases/latest)**
 — é sempre a versão mais nova, no mesmo endereço.
 
-Dois cliques no arquivo baixado → Avançar → Instalar.
+São 1,7 GB para baixar. Dois cliques no arquivo → Avançar → Instalar.
 
 - Não pede senha de administrador (instala em `%LOCALAPPDATA%\Programs\Editor de Reels`).
 - Ocupa cerca de 2,8 GB em disco.

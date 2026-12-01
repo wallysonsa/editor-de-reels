@@ -65,11 +65,11 @@ O programa é feito de duas camadas, e é isso que faz a atualização ser peque
 
 | Camada | O que tem | Tamanho | Muda |
 |---|---|---|---|
-| **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelos do Whisper | ~3 GB instalados | quase nunca |
+| **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelo do Whisper | 1,7 GB para baixar, 2,8 GB instalados | quase nunca |
 | **Código** | o editor e os assets | 360 KB de download | a cada mudança |
 
 Mudou o código? A pessoa clica em **Atualizar**, o programa baixa 360 KB daqui e pede
-para fechar e abrir. Ninguém reinstala 2 GB. Quando uma versão do código precisa de
+para fechar e abrir. Ninguém baixa 1,7 GB de novo. Quando uma versão do código precisa de
 biblioteca nova, ela declara isso e o programa a recusa em vez de quebrar, avisando que
 falta um instalador mais novo.
 
