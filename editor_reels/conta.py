@@ -6,8 +6,9 @@ São dois caminhos, e cada pessoa usa o seu:
                  pessoa. Consome a assinatura dela (Pro/Max). Nada para digitar aqui.
                  Atenção: estar instalado não basta. O app do Claude guarda a conta
                  dele num lugar que um programa de fora não lê, então um CLI que
-                 nunca recebeu `claude /login` responde "Not logged in". Por isso
-                 este módulo confere o login antes de escolher este caminho.
+                 nunca recebeu login responde "Not logged in". Por isso este módulo
+                 confere o login antes de escolher este caminho, e a função entrar()
+                 oferece o login oficial num clique.
   "api"        — a chave da API da própria pessoa (console.anthropic.com), guardada
                  criptografada neste Windows. Consome os tokens dela, por uso.
 
@@ -202,7 +203,8 @@ def resolver() -> tuple[str, str]:
             return "offline", "Claude Code não está instalado"
         a = _assinatura()
         return ("assinatura", a[0]) if a else (
-            "offline", "o Claude Code desta máquina não está logado (rode: claude /login)")
+            "offline", "a sua conta Claude não está conectada "
+                       "(use o botão Entrar na minha conta Claude)")
 
     if modo == "api":
         k = chave_api()
@@ -216,8 +218,8 @@ def resolver() -> tuple[str, str]:
     if k:
         return "api", k
     if config.claude_candidatos():
-        return "offline", ("o Claude Code desta máquina não está logado e não há chave "
-                           "da API cadastrada")
+        return "offline", ("a sua conta Claude não está conectada: abra Minha conta "
+                           "e clique em Entrar na minha conta Claude")
     return "offline", "sem Claude Code e sem chave da API"
 
 

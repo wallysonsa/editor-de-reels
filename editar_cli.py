@@ -28,6 +28,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import arranque
 
+# O console do Windows abre em cp1252, que nao cobre tudo (a seta U+2192, por exemplo).
+# Sem isto, um caractere fora da tabela derruba o programa inteiro com
+# UnicodeEncodeError no meio de um print - ja aconteceu com o autoteste.
+for _fluxo in (sys.stdout, sys.stderr):
+    try:
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError, OSError):
+        pass          # sem console (modo janela) ou fluxo que nao aceita: segue
+
 arranque.ativar()          # mesma camada de código que a interface usa
 
 from editor_reels import config
@@ -264,8 +273,9 @@ def autoteste() -> int:
         print()
         print("Só o Claude não está ligado nesta máquina:")
         print(f"  {conta.descrever()}")
-        print("  Abra o programa, clique em \"Minha conta…\" e cadastre uma chave da API,")
-        print("  ou rode  claude /login  se você tem assinatura Claude.")
+        print("  Abra o programa, clique em \"Minha conta...\" e depois em")
+        print("  \"Entrar na minha conta Claude\": o login abre no seu navegador.")
+        print(f"  Se faltar o Claude nesta máquina, baixe em {conta.URL_CLAUDE_CODE}.")
         print("  Sem isso o programa edita no modo offline, com plano por regras locais.")
     return 0
 
