@@ -1,0 +1,100 @@
+# Editor de Reels
+
+Transforma os takes brutos de um vídeo de produto em um Reels vertical 9:16 pronto para
+publicar: corta as pausas, escolhe os planos, encaixa B-roll, queima a legenda e desenha
+os motion graphics.
+
+O trabalho pesado roda no seu computador. O Claude é chamado **uma vez por vídeo**, e só
+para o plano criativo — o que ordem dos takes, cards e textos devem ser. Transcrição,
+corte, legenda, som e render são locais.
+
+## Instalar
+
+Baixe o instalador e dê dois cliques. Não precisa de Python, ffmpeg, Chrome nem baixar
+modelo no primeiro uso: tudo vem dentro.
+
+Instala em `%LOCALAPPDATA%\Programs`, sem pedir senha de administrador. Passo a passo e
+solução de problemas em **[INSTALAR.md](INSTALAR.md)**.
+
+Para conferir se a instalação ficou completa:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Editor de Reels\editar-cli.exe" --autoteste
+```
+
+Ele roda cada peça de verdade — ffmpeg, Whisper, Chromium, fonte, conta, escrita — e diz
+qual falhou, se alguma falhar.
+
+## Usar
+
+1. **Escolher pasta…** — a pasta com os takes brutos de um vídeo.
+2. **Estilo do vídeo** — Produto ou Evento, somando *Dinâmico até 45 s* se quiser ritmo
+   rápido e teto de duração. Depois **Analisar e planejar**.
+3. Revise em três abas: **Sequência** (tira e devolve frases, troca o B-roll),
+   **Cards** (prévia sobre o frame, edita o texto, escolhe a cor) e
+   **Legendas** (blocos já sincronizados com a fala).
+4. **Renderizar**.
+
+O manual completo — efeitos sonoros, paletas, o dicionário de correções, motion graphics,
+como corrigir um vídeo já feito — está em **[LEIA-ME.md](LEIA-ME.md)**.
+
+## A conta do Claude é de quem usa
+
+Cada instalação usa a conta do seu próprio dono, em **Minha conta…**. São três opções:
+
+| Opção | Como funciona |
+|---|---|
+| **Claude Code** | usa a assinatura Claude já logada na máquina. Nada a configurar |
+| **Chave da API** | a chave da pessoa, guardada criptografada com a DPAPI do Windows |
+| **Offline** | o plano sai de regras locais, sem gastar nada. Você ajusta na revisão |
+
+Em *automático* o programa prefere a assinatura, que já está paga, e cai para a chave
+depois. Sem nenhuma das duas, ele roda offline — o programa funciona assim, só sem o
+plano criativo do Claude.
+
+A chave nunca sai da máquina. Os vídeos também não: na chamada do plano vão só a
+transcrição da fala e um mosaico de frames pequenos, para a conta de quem está usando.
+
+## Como as atualizações chegam
+
+O programa é feito de duas camadas, e é isso que faz a atualização ser pequena:
+
+| Camada | O que tem | Tamanho | Muda |
+|---|---|---|---|
+| **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelos do Whisper | ~3 GB instalados | quase nunca |
+| **Código** | o editor e os assets | 360 KB de download | a cada mudança |
+
+Mudou o código? A pessoa clica em **Atualizar**, o programa baixa 360 KB daqui e pede
+para fechar e abrir. Ninguém reinstala 2 GB. Quando uma versão do código precisa de
+biblioteca nova, ela declara isso e o programa a recusa em vez de quebrar, avisando que
+falta um instalador mais novo.
+
+Como publicar uma atualização: **[ATUALIZAR.md](ATUALIZAR.md)**.
+
+## O que o programa aprende
+
+Corrigindo uma legenda ou o texto de um card, o programa guarda o par e aplica sozinho
+nos próximos vídeos — é assim que ele passa a escrever o nome das marcas certo. Essa
+memória fica em `%LOCALAPPDATA%\EditorDeReels\dados`, só na máquina de quem usa, e não
+vem neste repositório.
+
+## Trabalhar no código
+
+```powershell
+git clone https://github.com/wallysonsa/editor-de-reels.git
+cd editor-de-reels
+python -m pip install -r requisitos.txt
+python EditorReels.py
+```
+
+Precisa de Python 3.12 e das ferramentas que o instalador normalmente embute: ffmpeg no
+PATH, Chrome instalado e, para o plano criativo, o Claude Code logado ou uma chave da API.
+
+Gerar o instalador do zero, incluindo baixar o que vai embutido:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File empacotar\gerar.ps1
+```
+
+O script monta o pacote, roda o autoteste dentro do `.exe` gerado e o teste da camada de
+atualização, e só fecha o instalador se os dois passarem.
