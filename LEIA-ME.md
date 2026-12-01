@@ -4,7 +4,9 @@ Programa local que edita takes brutos em um Reels vertical 9:16, no padrão apro
 Todo o trabalho pesado roda no seu computador. O Claude é chamado **uma vez por vídeo**, só para o plano criativo.
 
 ## Como abrir
-Dê dois cliques em **Abrir Editor de Reels.vbs** (ou no atalho na área de trabalho).
+Dê dois cliques no atalho **Editor de Reels** na área de trabalho.
+
+Rodando do código, em vez do instalado: dois cliques em **Abrir Editor de Reels.vbs**.
 
 ## Como usar
 A lateral mostra os quatro passos, os números do vídeo (duração, cards, trechos, tokens, volume), a paleta e os trabalhos recentes.
@@ -182,5 +184,12 @@ checagem no fim continua no modelo pequeno, que só procura palavra cortada pela
 O relatório traz o estilo usado, o que foi cortado pelo limite de tempo e a lista dos efeitos sonoros.
 
 ## Precisa ter instalado
-Python 3.12 (com faster-whisper, opencv-python-headless 4.10, numpy, playwright), ffmpeg em `C:\ffmpeg\bin`,
-Google Chrome e o app Claude (para o plano criativo).
+Nada. O instalador já traz Python, bibliotecas, ffmpeg, Chromium e os modelos de transcrição —
+veja [INSTALAR.md](INSTALAR.md).
+
+A única coisa a configurar é a **sua conta do Claude**, em **Minha conta…** na lateral: o app
+Claude logado na sua assinatura, ou a sua chave da API, ou nada (modo offline, zero tokens).
+
+Rodando do código, em vez do instalado: Python 3.12 com o `requisitos.txt`, mais ffmpeg,
+Chrome e o Claude Code na máquina (ou a pasta `empacotar\vendor\` já gerada, que o programa
+usa primeiro).

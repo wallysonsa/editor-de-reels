@@ -4,16 +4,45 @@ from __future__ import annotations
 import glob
 import os
 import shutil
+import sys
 from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent.parent
+# ------------------------------------------------------------------ onde ficam as coisas
+# Rodando do código-fonte: tudo mora na pasta do projeto.
+# Rodando congelado (.exe do PyInstaller): o que é só leitura (assets, ffmpeg, Chromium,
+# modelos) vem de dentro do pacote, e o que o programa escreve vai para
+# %LOCALAPPDATA%\EditorDeReels, onde o usuário sempre pode gravar.
+CONGELADO = bool(getattr(sys, "frozen", False))
+
+if CONGELADO:
+    PACOTE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    APP_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "EditorDeReels"
+    VENDOR_DIR = PACOTE_DIR / "vendor"
+else:
+    PACOTE_DIR = Path(__file__).resolve().parent.parent
+    APP_DIR = PACOTE_DIR
+    VENDOR_DIR = PACOTE_DIR / "empacotar" / "vendor"
+
+# Os assets (motion.html, fontes) andam com o CÓDIGO, não com o runtime: ficam ao lado
+# deste arquivo, seja na pasta do projeto, no codigo_base do .exe ou numa atualização
+# baixada. Assim mudar o desenho dos cards entra nos 250 KB da atualização.
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+
 DATA_DIR = APP_DIR / "dados"            # memória, preferências, exemplos
 JOBS_DIR = APP_DIR / "trabalhos"        # um subdiretório por vídeo em edição
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
 FONTS_DIR = ASSETS_DIR / "fonts"
+MODELOS_DIR = VENDOR_DIR / "modelos"    # modelos do Whisper embutidos
+SEMENTE_DIR = PACOTE_DIR / "dados_semente"   # memória de fábrica (só existe no .exe)
 
 for _d in (DATA_DIR, JOBS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
+
+# Na primeira abertura do .exe, a memória de fábrica vira a memória deste computador.
+if CONGELADO and SEMENTE_DIR.is_dir():
+    for _f in SEMENTE_DIR.iterdir():
+        _alvo = DATA_DIR / _f.name
+        if _f.is_file() and not _alvo.exists():
+            shutil.copy2(_f, _alvo)
 
 # Saída
 OUT_W, OUT_H, FPS = 1080, 1920, 30
@@ -74,6 +103,10 @@ SOM_SR = 48000
 
 
 def _find(cmd: str, extra: list[str]) -> str:
+    """Primeiro o que vem embutido no pacote, depois o PATH, depois caminhos conhecidos."""
+    embutido = VENDOR_DIR / "ffmpeg" / f"{cmd}.exe"
+    if embutido.exists():
+        return str(embutido)
     p = shutil.which(cmd)
     if p:
         return p
@@ -83,12 +116,19 @@ def _find(cmd: str, extra: list[str]) -> str:
     raise FileNotFoundError(f"Não encontrei {cmd}. Instale ou ajuste config.py.")
 
 
+def _find_chrome() -> str:
+    """O Chromium embutido no pacote; se não houver, o Chrome instalado na máquina."""
+    for g in sorted(VENDOR_DIR.glob("chromium/**/chrome.exe")):
+        return str(g)
+    return _find("chrome", [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ])
+
+
 FFMPEG = _find("ffmpeg", [r"C:\ffmpeg\bin\ffmpeg.exe"])
 FFPROBE = _find("ffprobe", [r"C:\ffmpeg\bin\ffprobe.exe"])
-CHROME = _find("chrome", [
-    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-])
+CHROME = _find_chrome()
 
 
 def find_claude() -> str | None:
@@ -120,6 +160,12 @@ WHISPER_MODEL = "medium"
 WHISPER_BEAM = 5
 # a retranscrição de checagem só procura palavra cortada: o modelo pequeno dá conta
 WHISPER_MODEL_CHECK = "small"
+
+
+def whisper_path(nome: str) -> str:
+    """Pasta do modelo embutido no pacote; se não houver, o nome (aí o faster-whisper baixa)."""
+    d = MODELOS_DIR / nome
+    return str(d) if (d / "model.bin").exists() else nome
 
 # ------------------------------------------------------------------ legendas
 LEGENDA_LIGADA = True            # queima a legenda no vídeo

@@ -1,0 +1,5 @@
+{
+  "versao": "1.0.0",
+  "descricao": "Runtime do Editor de Reels: Python 3.12, bibliotecas, ffmpeg, Chromium e modelos do Whisper embutidos.",
+  "libs": ["faster-whisper", "opencv-python-headless", "numpy", "playwright", "anthropic"]
+}

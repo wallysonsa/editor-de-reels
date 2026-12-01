@@ -1,0 +1,181 @@
+"""Como este computador fala com o Claude.
+
+São dois caminhos, e cada pessoa usa o seu:
+
+  "assinatura" — o Claude Code instalado na máquina, logado na conta da própria
+                 pessoa. Consome a assinatura dela (Pro/Max). Nada para digitar aqui.
+  "api"        — a chave da API da própria pessoa (console.anthropic.com), guardada
+                 criptografada neste Windows. Consome os tokens dela, por uso.
+
+Sem nenhum dos dois o programa ainda edita: cai no modo offline (plano por regras,
+zero tokens). Ninguém usa a conta de ninguém: o que não está nesta máquina não existe.
+"""
+from __future__ import annotations
+
+import base64
+import ctypes
+import json
+import os
+from ctypes import wintypes
+from pathlib import Path
+
+from . import config
+
+ARQUIVO = config.APP_DIR / "conta.json"
+MODOS = ("auto", "assinatura", "api", "offline")
+
+# ------------------------------------------------------------------ cofre do Windows
+# A chave é guardada com DPAPI: só este usuário, neste Windows, consegue abrir de volta.
+# Copiar o conta.json para outro computador não serve de nada.
+
+
+class _BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _crypt32():
+    return ctypes.WinDLL("crypt32.dll"), ctypes.WinDLL("kernel32.dll")
+
+
+def _guardar(texto: str) -> str:
+    """Texto -> blob DPAPI em base64 (prefixo 'dpapi:'). Fallback: base64 puro."""
+    try:
+        crypt32, kernel32 = _crypt32()
+        dados = texto.encode("utf-8")
+        buf = ctypes.create_string_buffer(dados, len(dados))
+        entrada = _BLOB(len(dados), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+        saida = _BLOB()
+        ok = crypt32.CryptProtectData(ctypes.byref(entrada), None, None, None, None, 0,
+                                      ctypes.byref(saida))
+        if not ok:
+            raise OSError("CryptProtectData falhou")
+        try:
+            bruto = ctypes.string_at(saida.pbData, saida.cbData)
+        finally:
+            kernel32.LocalFree(saida.pbData)
+        return "dpapi:" + base64.b64encode(bruto).decode("ascii")
+    except Exception:
+        return "b64:" + base64.b64encode(texto.encode("utf-8")).decode("ascii")
+
+
+def _abrir(guardado: str) -> str:
+    if not guardado:
+        return ""
+    if guardado.startswith("b64:"):
+        return base64.b64decode(guardado[4:]).decode("utf-8")
+    if not guardado.startswith("dpapi:"):
+        return guardado          # formato antigo/manual: aceita como está
+    try:
+        crypt32, kernel32 = _crypt32()
+        bruto = base64.b64decode(guardado[6:])
+        buf = ctypes.create_string_buffer(bruto, len(bruto))
+        entrada = _BLOB(len(bruto), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+        saida = _BLOB()
+        ok = crypt32.CryptUnprotectData(ctypes.byref(entrada), None, None, None, None, 0,
+                                        ctypes.byref(saida))
+        if not ok:
+            return ""
+        try:
+            return ctypes.string_at(saida.pbData, saida.cbData).decode("utf-8")
+        finally:
+            kernel32.LocalFree(saida.pbData)
+    except Exception:
+        return ""
+
+
+# ------------------------------------------------------------------ o arquivo da conta
+def ler() -> dict:
+    try:
+        d = json.loads(ARQUIVO.read_text(encoding="utf-8"))
+    except Exception:
+        d = {}
+    return {"modo": d.get("modo", "auto"), "chave_guardada": d.get("chave", "")}
+
+
+def salvar(modo: str = "auto", chave: str | None = None) -> None:
+    """modo: auto | assinatura | api | offline. chave=None mantém a atual, "" apaga."""
+    if modo not in MODOS:
+        raise ValueError(f"modo inválido: {modo}")
+    atual = ler()
+    guardada = atual["chave_guardada"]
+    if chave is not None:
+        guardada = _guardar(chave.strip()) if chave.strip() else ""
+    ARQUIVO.parent.mkdir(parents=True, exist_ok=True)
+    ARQUIVO.write_text(json.dumps({"modo": modo, "chave": guardada}, ensure_ascii=False, indent=2),
+                       encoding="utf-8")
+
+
+def chave_api() -> str:
+    """A chave desta máquina: a guardada aqui, ou a variável de ambiente."""
+    k = _abrir(ler()["chave_guardada"])
+    return k or os.environ.get("ANTHROPIC_API_KEY", "").strip()
+
+
+def tem_assinatura() -> bool:
+    return config.find_claude() is not None
+
+
+# ------------------------------------------------------------------ qual caminho usar
+def resolver() -> tuple[str, str]:
+    """Devolve (caminho, detalhe): ("assinatura", exe) | ("api", chave) | ("offline", motivo)."""
+    modo = ler()["modo"]
+
+    if modo == "offline":
+        return "offline", "escolhido nas configurações"
+
+    if modo == "assinatura":
+        exe = config.find_claude()
+        return ("assinatura", exe) if exe else ("offline", "Claude Code não encontrado")
+
+    if modo == "api":
+        k = chave_api()
+        return ("api", k) if k else ("offline", "nenhuma chave da API cadastrada")
+
+    # auto: a assinatura tem preferência (já está paga), depois a chave
+    exe = config.find_claude()
+    if exe:
+        return "assinatura", exe
+    k = chave_api()
+    if k:
+        return "api", k
+    return "offline", "sem Claude Code e sem chave da API"
+
+
+def descrever() -> str:
+    """Uma linha para a interface mostrar."""
+    caminho, detalhe = resolver()
+    if caminho == "assinatura":
+        return "Claude Code (assinatura desta máquina)"
+    if caminho == "api":
+        return f"Chave da API ({detalhe[:7]}…{detalhe[-4:]})" if len(detalhe) > 14 else "Chave da API"
+    return f"Offline — {detalhe}"
+
+
+def testar(chave: str = "") -> tuple[bool, str]:
+    """Faz a menor chamada possível para confirmar que a chave funciona."""
+    chave = (chave or chave_api()).strip()
+    if not chave:
+        return False, "Nenhuma chave informada."
+    try:
+        import anthropic
+    except ImportError:
+        return False, "A biblioteca anthropic não está instalada neste programa."
+    try:
+        # models.list valida a chave sem gastar nenhum token
+        cliente = anthropic.Anthropic(api_key=chave, max_retries=1, timeout=30.0)
+        modelos = {m.id for m in cliente.models.list(limit=50)}
+        if modelos and config.CLAUDE_MODEL not in modelos:
+            return True, (f"Chave válida, mas esta conta não lista o {config.CLAUDE_MODEL}. "
+                          "O plano pode falhar; confira o acesso ao modelo no console.")
+        return True, "Chave válida — a conta respondeu (sem gastar tokens)."
+    except Exception as e:
+        nome = type(e).__name__
+        if "Authentication" in nome:
+            return False, "Chave recusada. Confira se copiou inteira, começando com sk-ant-."
+        if "PermissionDenied" in nome:
+            return False, "Chave sem permissão para este modelo."
+        if "RateLimit" in nome:
+            return False, "A conta está sem crédito ou no limite de uso."
+        if "Connection" in nome or "Timeout" in nome:
+            return False, "Sem resposta da internet. Confira a conexão."
+        return False, f"{nome}: {str(e)[:200]}"

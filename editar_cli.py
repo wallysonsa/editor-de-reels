@@ -18,10 +18,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 import time
 import traceback
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import arranque
+
+arranque.ativar()          # mesma camada de código que a interface usa
 
 from editor_reels import config
 from editor_reels.pipeline import Job
@@ -87,15 +94,170 @@ class Status:
         self.gravar()
 
 
+def diagnostico() -> int:
+    """Imprime o que esta instalação encontrou. É a primeira coisa a pedir no suporte."""
+    from editor_reels import conta, versao
+
+    camadas = arranque.camadas()
+    if camadas:
+        camada, pasta = camadas[0]
+    else:
+        camada = "embutida"
+        pasta = (arranque.pacote_dir() / "codigo_base" if arranque.congelado()
+                 else arranque.pacote_dir())
+    linhas = [
+        ("código", f"{versao.CODIGO} (camada: {camada})"),
+        ("instalador", arranque.versao_runtime()),
+        ("código vindo de", str(pasta)),
+        ("dados e trabalhos", str(config.APP_DIR)),
+        ("ffmpeg", config.FFMPEG),
+        ("ffprobe", config.FFPROBE),
+        ("chromium", config.CHROME),
+        ("modelo whisper", config.whisper_path(config.WHISPER_MODEL)),
+        ("conta do claude", conta.descrever()),
+    ]
+    largura = max(len(k) for k, _ in linhas)
+    print("Editor de Reels — diagnóstico\n")
+    for chave, valor in linhas:
+        print(f"  {chave.ljust(largura)} : {valor}")
+    return 0
+
+
+def autoteste() -> int:
+    """Exercita de verdade cada peça do programa nesta instalação.
+
+    É o teste que vale depois de empacotar: o que costuma faltar num .exe não é o
+    código, são as DLLs do Whisper e o driver do navegador. Aqui tudo roda uma vez.
+    """
+    import tempfile
+    import traceback
+
+    from editor_reels import media
+
+    resultados: list[tuple[str, bool, str]] = []
+
+    def checar(nome, fn):
+        try:
+            detalhe = fn() or "ok"
+            resultados.append((nome, True, str(detalhe)))
+        except Exception as e:
+            linha = traceback.format_exc(limit=2).strip().splitlines()[-1]
+            resultados.append((nome, False, f"{type(e).__name__}: {str(e)[:120]} | {linha[:120]}"))
+
+    tmp = Path(tempfile.mkdtemp(prefix="editor-autoteste-"))
+
+    def t_ffmpeg():
+        r = media.run([config.FFMPEG, "-hide_banner", "-version"], capture_output=True)
+        return r.stdout.decode("utf-8", "replace").splitlines()[0][:60]
+
+    def t_ffprobe():
+        media.run([config.FFPROBE, "-hide_banner", "-version"], capture_output=True)
+        return "responde"
+
+    def t_numpy_cv2():
+        import cv2
+        import numpy as np
+        img = np.zeros((40, 40, 3), dtype=np.uint8)
+        return f"cv2 {cv2.__version__}, numpy {np.__version__}, kmeans/resize {cv2.resize(img, (8, 8)).shape}"
+
+    def t_whisper():
+        # mesmo caminho do programa: o áudio é decodificado pelo ffmpeg e entra como
+        # array (analysis.transcribe faz load_wav antes de chamar o modelo)
+        from editor_reels import analysis
+        wav = tmp / "tom.wav"
+        media.run([config.FFMPEG, "-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi",
+                   "-i", "sine=frequency=220:duration=1", "-ar", "16000", "-ac", "1", str(wav)])
+        audio, sr = media.load_wav(wav)
+        modelo = analysis.whisper(config.WHISPER_MODEL_CHECK)
+        list(modelo.transcribe(audio, language="pt", beam_size=1)[0])
+        return f"modelo {config.WHISPER_MODEL_CHECK} carregou e rodou ({sr} Hz, {len(audio)} amostras)"
+
+    def t_whisper_medium():
+        caminho = config.whisper_path(config.WHISPER_MODEL)
+        if not Path(caminho).is_dir():
+            raise FileNotFoundError(f"modelo {config.WHISPER_MODEL} não está embutido")
+        tamanho = (Path(caminho) / "model.bin").stat().st_size / 1e9
+        return f"{config.WHISPER_MODEL} presente ({tamanho:.1f} GB)"
+
+    def t_chromium():
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            br = p.chromium.launch(executable_path=config.CHROME, args=["--no-sandbox"])
+            pg = br.new_page(viewport={"width": 1080, "height": 1920}, device_scale_factor=1)
+            pg.goto((config.ASSETS_DIR / "motion.html").as_uri())
+            card = {"tipo": "titulo", "pilula": "TESTE", "titulo": "AUTOTESTE", "destaque": "",
+                    "itens": [], "itens_t": [], "t0": 0.0, "t1": 1.0,
+                    "area": {"anchor": "top", "y": 130, "maxh": 700}}
+            pg.evaluate("d => build(d)", {"cards": [card],
+                                          "paleta": {"primaria": "#FF1F8E",
+                                                     "secundaria": "#C2006A"},
+                                          "estilo": {}})
+            pg.evaluate("t => render(t)", 0.5)
+            saida = tmp / "card.png"
+            pg.screenshot(path=str(saida), omit_background=True)
+            br.close()
+        kb = saida.stat().st_size / 1024
+        if kb < 1:
+            raise RuntimeError("o print do card saiu vazio")
+        return f"motion graphic renderizado ({kb:.0f} KB)"
+
+    def t_fonte():
+        if not config.LEGENDA_TTF.exists():
+            raise FileNotFoundError(f"fonte não embutida: {config.LEGENDA_TTF}")
+        return config.LEGENDA_TTF.name
+
+    def t_claude():
+        from editor_reels import conta
+        import anthropic
+        anthropic.Anthropic(api_key="sk-ant-naovalida", max_retries=0)
+        return f"biblioteca anthropic {anthropic.__version__} · conta: {conta.descrever()}"
+
+    def t_escrita():
+        p = config.DATA_DIR / ".autoteste"
+        p.write_text("ok", encoding="utf-8")
+        p.unlink()
+        return f"grava em {config.APP_DIR}"
+
+    print("Editor de Reels — autoteste desta instalação\n")
+    for nome, fn in (("ffmpeg", t_ffmpeg), ("ffprobe", t_ffprobe), ("numpy + opencv", t_numpy_cv2),
+                     ("transcrição", t_whisper), ("modelo grande", t_whisper_medium),
+                     ("chromium + motion", t_chromium), ("fonte da legenda", t_fonte),
+                     ("claude", t_claude), ("pasta de dados", t_escrita)):
+        print(f"  {nome} ...", end=" ", flush=True)
+        checar(nome, fn)
+        ok, detalhe = resultados[-1][1], resultados[-1][2]
+        print(("OK — " if ok else "FALHOU — ") + detalhe)
+
+    shutil.rmtree(tmp, ignore_errors=True)
+    falhas = [n for n, ok, _ in resultados if not ok]
+    print()
+    if falhas:
+        print(f"{len(falhas)} de {len(resultados)} falharam: {', '.join(falhas)}")
+        return 1
+    print(f"Tudo certo: {len(resultados)} de {len(resultados)}. Esta instalação está completa.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Edita um Reels sem abrir a interface.")
-    p.add_argument("pasta", help="Pasta com os vídeos brutos.")
+    p.add_argument("pasta", nargs="?", help="Pasta com os vídeos brutos.")
+    p.add_argument("--diagnostico", action="store_true",
+                   help="Mostra o que esta instalação encontrou e sai (para suporte).")
+    p.add_argument("--autoteste", action="store_true",
+                   help="Testa cada peça do programa nesta máquina e sai.")
     p.add_argument("--trabalho", default=None, help="Nome do trabalho para o arquivo de status.")
     p.add_argument("--offline", action="store_true", help="Plano sem o Claude (zero tokens).")
     p.add_argument("--tipo", default=None, choices=["produto", "evento", "dinamico"],
                    help="Estilo. Sem isso, o programa detecta.")
     p.add_argument("--entregar", default=None, help="Copia o resultado para esta pasta.")
     args = p.parse_args(argv)
+
+    if args.diagnostico:
+        return diagnostico()
+    if args.autoteste:
+        return autoteste()
+    if not args.pasta:
+        p.error("informe a pasta com os vídeos brutos (ou use --diagnostico)")
 
     pasta = Path(args.pasta)
     arquivo_status = (

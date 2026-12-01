@@ -1,0 +1,5 @@
+{
+  "codigo": "1.0.0",
+  "runtime_minimo": "1.0.0",
+  "notas": "Primeira versão empacotada: executável autossuficiente, conta do Claude por instalação e atualização do código pelo próprio programa."
+}

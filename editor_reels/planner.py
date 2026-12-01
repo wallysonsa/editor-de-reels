@@ -1,6 +1,7 @@
 """Plano criativo: 1 chamada ao Claude (pela assinatura) ou regras locais (modo offline)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -12,7 +13,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import config, estilo, media, memory
+from . import config, conta, estilo, media, memory
 
 CARD_TYPES = ["titulo", "pilula", "carimbo", "equacao", "selos", "chips", "destaque", "cta"]
 
@@ -114,13 +115,32 @@ def _compact_input(job_name: str, an: dict) -> str:
 
 def plan_with_claude(job_dir: Path, job_name: str, an: dict, log=print,
                      est: dict | None = None) -> dict:
-    exe = config.find_claude()
-    if not exe:
-        raise RuntimeError("Claude Code não encontrado. Abra o app Claude ou instale o Claude Code.")
+    """Pede o plano criativo pelo caminho que esta máquina tem (assinatura ou chave da API)."""
+    caminho, detalhe = conta.resolver()
+    if caminho == "offline":
+        raise RuntimeError(f"Claude não disponível: {detalhe}. "
+                           "Cadastre sua conta nas configurações ou use o modo offline.")
     prompt = _compact_input(job_name, an)
+    sheet = an.get("apoios_sheet")
+    (job_dir / "analise" / "prompt.txt").write_text(prompt, encoding="utf-8")
+    t0 = time.time()
+    log(f"Pedindo o plano criativo ao Claude ({conta.descrever()})...")
+    if caminho == "api":
+        plan, tokens = _plano_via_api(detalhe, prompt, sheet, est, job_dir)
+    else:
+        plan, tokens = _plano_via_claude_code(detalhe, prompt, sheet, est, job_dir)
+    plan["_origem"] = {"fonte": caminho, "modelo": config.CLAUDE_MODEL, "tokens": tokens,
+                       "segundos": round(time.time() - t0, 1)}
+    log(f"Plano recebido ({tokens:,} tokens, {time.time() - t0:.0f}s).".replace(",", "."))
+    return plan
+
+
+def _plano_via_claude_code(exe: str, prompt: str, sheet: str | None, est: dict | None,
+                           job_dir: Path) -> tuple[dict, int]:
+    """Caminho da assinatura: o Claude Code logado nesta máquina."""
     tools = []
-    if an.get("apoios_sheet"):
-        prompt += f"\n\nAntes de decidir, leia a imagem com as miniaturas dos apoios: {an['apoios_sheet']}"
+    if sheet:
+        prompt += f"\n\nAntes de decidir, leia a imagem com as miniaturas dos apoios: {sheet}"
         tools = ["Read"]
     (job_dir / "analise" / "prompt.txt").write_text(prompt, encoding="utf-8")
     cmd = [exe, "-p", "--model", config.CLAUDE_MODEL, "--system-prompt", system_prompt(est),
@@ -130,8 +150,6 @@ def plan_with_claude(job_dir: Path, job_name: str, an: dict, log=print,
     if tools:
         cmd += ["--allowedTools", "Read", "--add-dir", str(job_dir)]
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "ANTHROPIC_API_KEY")}
-    t0 = time.time()
-    log("Pedindo o plano criativo ao Claude...")
     r = subprocess.run(cmd, input=prompt.encode("utf-8"), capture_output=True, cwd=str(job_dir), env=env,
                        timeout=900, creationflags=media.NO_WINDOW)
     raw = r.stdout.decode("utf-8", "replace")
@@ -143,12 +161,46 @@ def plan_with_claude(job_dir: Path, job_name: str, an: dict, log=print,
     if d.get("is_error") or not d.get("structured_output"):
         raise RuntimeError(f"Claude não devolveu o plano: {str(d.get('result'))[:400]}")
     u = d.get("usage", {})
-    tokens = sum(u.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"))
-    plan = d["structured_output"]
-    plan["_origem"] = {"fonte": "claude", "modelo": config.CLAUDE_MODEL, "tokens": tokens,
-                       "segundos": round(time.time() - t0, 1)}
-    log(f"Plano recebido ({tokens:,} tokens, {time.time() - t0:.0f}s).".replace(",", "."))
-    return plan
+    tokens = sum(u.get(k, 0) for k in ("input_tokens", "cache_creation_input_tokens",
+                                       "cache_read_input_tokens", "output_tokens"))
+    return d["structured_output"], tokens
+
+
+def _plano_via_api(chave: str, prompt: str, sheet: str | None, est: dict | None,
+                   job_dir: Path) -> tuple[dict, int]:
+    """Caminho da chave: a Messages API, com o esquema do plano garantido pela própria API."""
+    import anthropic
+
+    conteudo: list[dict] = []
+    if sheet and Path(sheet).exists():
+        imagem = base64.standard_b64encode(Path(sheet).read_bytes()).decode("ascii")
+        conteudo.append({"type": "image", "source": {"type": "base64",
+                                                     "media_type": "image/jpeg", "data": imagem}})
+        prompt += "\n\nAs miniaturas rotuladas dos apoios estão na imagem anexada."
+    conteudo.append({"type": "text", "text": prompt})
+
+    cliente = anthropic.Anthropic(api_key=chave, timeout=900.0, max_retries=2)
+    r = cliente.messages.create(
+        model=config.CLAUDE_MODEL,
+        max_tokens=16000,
+        system=system_prompt(est),
+        output_config={"effort": "high",
+                       "format": {"type": "json_schema", "schema": PLAN_SCHEMA}},
+        messages=[{"role": "user", "content": conteudo}],
+    )
+    (job_dir / "analise" / "claude_resposta.json").write_text(r.to_json(), encoding="utf-8")
+    if r.stop_reason == "refusal":
+        motivo = getattr(r.stop_details, "explanation", "") or ""
+        raise RuntimeError(f"O Claude recusou o pedido. {motivo[:300]}")
+    if r.stop_reason == "max_tokens":
+        raise RuntimeError("O plano veio truncado (max_tokens). Tente de novo ou use menos takes.")
+    texto = next((b.text for b in r.content if b.type == "text"), "")
+    if not texto.strip():
+        raise RuntimeError("O Claude não devolveu o plano (resposta vazia).")
+    u = r.usage
+    tokens = sum(int(getattr(u, k, 0) or 0) for k in ("input_tokens", "cache_creation_input_tokens",
+                                                      "cache_read_input_tokens", "output_tokens"))
+    return json.loads(texto), tokens
 
 
 # ------------------------------------------------------------------ modo offline

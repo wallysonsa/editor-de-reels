@@ -9,7 +9,10 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from . import captions, config, estilo, media, memory, pipeline, planner, preview
+import arranque
+
+from . import (atualizacao, captions, config, conta, estilo, media, memory, pipeline, planner,
+               preview, versao)
 
 BG = "#121418"       # fundo
 PANEL = "#191c22"    # painéis
@@ -184,6 +187,18 @@ class App(tk.Tk):
                             font=("Segoe UI", 9), anchor="w", highlightthickness=0)
         cb.pack(fill="x", pady=(8, 2))
         ttk.Label(p, text="desmarcado = offline, sem tokens", style="MutedP.TLabel").pack(anchor="w", padx=22)
+
+        ttk.Frame(p, height=10, style="Panel.TFrame").pack()
+        ttk.Label(p, text="CONTA DO CLAUDE", style="MutedP.TLabel").pack(anchor="w")
+        self.lbl_conta = ttk.Label(p, text=conta.descrever(), style="MutedP.TLabel", wraplength=228)
+        self.lbl_conta.pack(anchor="w", pady=(2, 5))
+        linha_conta = ttk.Frame(p, style="Panel.TFrame")
+        linha_conta.pack(fill="x")
+        ttk.Button(linha_conta, text="Minha conta…", command=self.abrir_conta).pack(
+            side="left", expand=True, fill="x", padx=(0, 3))
+        ttk.Button(linha_conta, text="Atualizar", command=self.procurar_atualizacao).pack(
+            side="left", expand=True, fill="x")
+
         self.btn_an = ttk.Button(p, text="Analisar e planejar", command=self.run_plan, state="disabled")
         self.btn_an.pack(fill="x", pady=(10, 3))
         self.btn_rd = ttk.Button(p, text="Renderizar", command=self.run_render, state="disabled")
@@ -211,6 +226,60 @@ class App(tk.Tk):
         self.recent.pack(fill="both", expand=True, pady=(4, 0))
         self.recent.bind("<Double-1>", self.open_recent)
         ttk.Label(p, text="clique duplo para reabrir e corrigir", style="MutedP.TLabel").pack(anchor="w", pady=(4, 0))
+
+    # ------------------------------------------------------------------ conta e atualização
+    def abrir_conta(self):
+        """Janela onde cada pessoa liga a conta do Claude dela neste computador."""
+        ContaDialog(self, ao_salvar=self._conta_mudou)
+
+    def _conta_mudou(self):
+        self.lbl_conta.config(text=conta.descrever())
+
+    def procurar_atualizacao(self):
+        """Procura uma versão nova do código (só o editor, não o programa inteiro)."""
+        def trabalho():
+            try:
+                info = atualizacao.verificar()
+            except Exception as e:
+                self.q.put(("done", lambda e=e: messagebox.showwarning(
+                    "Atualização", f"Não deu para checar agora.\n\n{e}")))
+                return
+            if not info:
+                self.q.put(("done", lambda: messagebox.showinfo(
+                    "Atualização", f"Você já está na versão mais nova ({versao.CODIGO}).")))
+                return
+            self.q.put(("done", lambda i=info: self._confirmar_atualizacao(i)))
+
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _confirmar_atualizacao(self, info: dict):
+        if not info.get("serve", True):
+            messagebox.showinfo(
+                "Atualização",
+                f"A versão {info['codigo']} precisa de um instalador mais novo "
+                f"(mínimo {info['runtime_minimo']}; este é o {arranque.versao_runtime()}).\n\n"
+                "Baixe o instalador novo do Editor de Reels.")
+            return
+        notas = str(info.get("notas", "")).strip()
+        texto = f"Versão {info['codigo']} disponível (você tem a {versao.CODIGO})."
+        if notas:
+            texto += f"\n\n{notas}"
+        texto += "\n\nBaixar e instalar agora?"
+        if not messagebox.askyesno("Atualização", texto):
+            return
+
+        def trabalho():
+            try:
+                atualizacao.instalar(info, self.log)
+                self.q.put(("done", lambda: messagebox.showinfo(
+                    "Atualização",
+                    f"Versão {info['codigo']} instalada.\n\n"
+                    "Feche e abra o Editor de Reels para começar a usá-la.")))
+            except Exception as e:
+                self.q.put(("done", lambda e=e: messagebox.showerror(
+                    "Atualização", f"Não deu para instalar.\n\n{e}")))
+
+        threading.Thread(target=trabalho, daemon=True).start()
 
     def _paint_steps(self):
         for i, (dot, lab, n) in enumerate(self.step_lbls):
@@ -845,6 +914,107 @@ class App(tk.Tk):
             self.log("Aprendido para os próximos vídeos: " + ", ".join(f"{k} → {v}" for k, v in pairs.items()))
         self._rebuild()
         self._show_preview()
+
+
+class ContaDialog(tk.Toplevel):
+    """Cada pessoa liga aqui a conta do Claude dela. Nada sai deste computador."""
+
+    OPCOES = [
+        ("auto", "Automático (recomendado)",
+         "Usa o Claude Code se estiver instalado; se não, a chave da API."),
+        ("assinatura", "Claude Code (minha assinatura)",
+         "Precisa do app Claude instalado e logado na sua conta. Consome a sua assinatura."),
+        ("api", "Chave da API (console.anthropic.com)",
+         "Consome os seus tokens, por uso. A chave fica criptografada só neste Windows."),
+        ("offline", "Offline (sem Claude)",
+         "O plano sai de regras locais. Zero tokens, criatividade menor."),
+    ]
+
+    def __init__(self, master: App, ao_salvar=lambda: None):
+        super().__init__(master)
+        self.title("Minha conta do Claude")
+        self.configure(bg=PANEL, padx=18, pady=18)
+        self.transient(master)
+        self.grab_set()
+        self.ao_salvar = ao_salvar
+
+        atual = conta.ler()
+        self.var_modo = tk.StringVar(value=atual["modo"])
+        self.var_chave = tk.StringVar(value=conta.chave_api())
+
+        tk.Label(self, text="Como este computador fala com o Claude", bg=PANEL, fg=FG,
+                 font=("Segoe UI Semibold", 11)).pack(anchor="w")
+        tk.Label(self, text="Cada instalação usa a conta de quem está nela: os tokens são seus, "
+                            "o histórico é seu, e ninguém acessa a conta de ninguém.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=460,
+                 justify="left").pack(anchor="w", pady=(2, 12))
+
+        for chave, rotulo, ajuda in self.OPCOES:
+            tk.Radiobutton(self, text=rotulo, value=chave, variable=self.var_modo,
+                           command=self._pintar, bg=PANEL, fg=FG, selectcolor=CARD,
+                           activebackground=PANEL, activeforeground=FG, bd=0,
+                           font=("Segoe UI", 10), anchor="w",
+                           highlightthickness=0).pack(fill="x", pady=(4, 0))
+            tk.Label(self, text=ajuda, bg=PANEL, fg=MUTED, font=("Segoe UI", 8),
+                     wraplength=430, justify="left").pack(anchor="w", padx=24)
+
+        self.caixa = ttk.Frame(self, style="Card.TFrame", padding=12)
+        self.caixa.pack(fill="x", pady=(12, 0))
+        tk.Label(self.caixa, text="Chave da API", bg=CARD, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w")
+        self.ent = ttk.Entry(self.caixa, textvariable=self.var_chave, width=52, show="•")
+        self.ent.pack(fill="x", pady=(3, 6))
+        tk.Label(self.caixa, text="console.anthropic.com → API keys → Create key. "
+                                  "Começa com sk-ant- e fica guardada criptografada aqui.",
+                 bg=CARD, fg=MUTED, font=("Segoe UI", 8), wraplength=430,
+                 justify="left").pack(anchor="w")
+        self.lbl_teste = tk.Label(self.caixa, text="", bg=CARD, fg=MUTED,
+                                  font=("Segoe UI", 9), wraplength=430, justify="left")
+        self.lbl_teste.pack(anchor="w", pady=(6, 0))
+
+        rodape = ttk.Frame(self, style="Panel.TFrame")
+        rodape.pack(fill="x", pady=(14, 0))
+        self.btn_teste = ttk.Button(rodape, text="Testar", command=self._testar)
+        self.btn_teste.pack(side="left")
+        ttk.Button(rodape, text="Cancelar", command=self.destroy).pack(side="right", padx=(6, 0))
+        ttk.Button(rodape, text="Salvar", command=self._salvar,
+                   style="Accent.TButton").pack(side="right")
+
+        tk.Label(self, text=f"código {versao.CODIGO} · instalador {arranque.versao_runtime()}",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
+        self._pintar()
+
+    def _pintar(self):
+        usa_chave = self.var_modo.get() in ("auto", "api")
+        estado = "normal" if usa_chave else "disabled"
+        self.ent.config(state=estado)
+        self.btn_teste.config(state=estado)
+
+    def _testar(self):
+        self.lbl_teste.config(text="Testando…", fg=MUTED)
+        self.btn_teste.config(state="disabled")
+        chave = self.var_chave.get()
+
+        def trabalho():
+            ok, msg = conta.testar(chave)
+            self.after(0, lambda: self._resultado(ok, msg))
+
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _resultado(self, ok: bool, msg: str):
+        if self.winfo_exists():
+            self.lbl_teste.config(text=msg, fg=OK if ok else WARN)
+            self.btn_teste.config(state="normal")
+
+    def _salvar(self):
+        modo = self.var_modo.get()
+        chave = self.var_chave.get().strip()
+        if modo == "api" and not chave:
+            messagebox.showwarning("Minha conta", "Cole a chave da API ou escolha outro modo.")
+            return
+        conta.salvar(modo, chave)
+        self.ao_salvar()
+        self.destroy()
 
 
 class CardDialog(tk.Toplevel):

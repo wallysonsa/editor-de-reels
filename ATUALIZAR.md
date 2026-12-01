@@ -1,0 +1,129 @@
+# Como atualizar o Editor de Reels depois de distribuído
+
+O programa é dividido em duas camadas, e é isso que faz a atualização ser fácil:
+
+| Camada | O que tem dentro | Tamanho | Com que frequência muda |
+|---|---|---|---|
+| **Runtime** (o instalador) | Python, bibliotecas, ffmpeg, Chromium, modelos do Whisper | ~3 GB | Quase nunca — só quando entra biblioteca nova |
+| **Código** | os 16 arquivos do editor (`editor_reels\`) | ~250 KB | Toda vez que você muda algo |
+
+Quando você mexe no editor, muda só a segunda camada. Então a atualização que chega
+em quem usa tem ~250 KB, não 3 GB.
+
+---
+
+## O caminho normal: mudança de código
+
+É o que acontece em 95% das vezes — você ajustou um card, mudou o ritmo, melhorou o
+prompt, corrigiu um bug.
+
+**No seu computador:**
+
+```powershell
+cd "$HOME\Documents\editor-de-reels"
+```
+
+1. Peça a mudança ao Claude (ou edite à mão) e teste rodando do código, como sempre:
+   `python EditorReels.py`.
+2. Suba a versão em `editor_reels\versao.py` → `CODIGO = "1.0.1"`.
+3. Suba a mesma versão em `empacotar\versao.json` e escreva uma linha em `notas`
+   (é o texto que a pessoa vê na janela da atualização).
+4. Mande para o GitHub:
+
+```powershell
+git add -A; git commit -m "ajuste no card de CTA"; git push
+```
+
+**No computador de quem usa:** a pessoa clica em **Atualizar**, na lateral do programa.
+Ele compara a versão, mostra a sua nota, baixa ~250 KB e pede para fechar e abrir.
+Pronto. Ninguém reinstala nada.
+
+O código novo fica em `%LOCALAPPDATA%\EditorDeReels\codigo\1.0.1\`, ao lado da versão
+que veio no instalador. Se der problema, apagar essa pasta volta para a anterior —
+o programa nunca fica sem código para rodar.
+
+### Quem decide a versão é o `versao.json` do GitHub
+
+O programa lê `empacotar/versao.json` do branch `main`. Enquanto você não mexer nesse
+arquivo, ninguém recebe atualização, mesmo que você já tenha dado `push` no código.
+Então dá para enviar código e só "liberar" depois, quando tiver testado.
+
+---
+
+## O caminho raro: biblioteca nova
+
+Só quando a mudança precisa de algo que o `.exe` antigo não tem dentro — uma biblioteca
+Python nova, uma versão nova do ffmpeg, outro modelo de transcrição.
+
+1. Acrescente a biblioteca em `requisitos.txt` **e** em `hiddenimports`, dentro de
+   `empacotar\EditorDeReels.spec` (o código do editor não é analisado pelo PyInstaller,
+   então o que ele importa precisa estar listado lá).
+2. Suba a versão do runtime em `empacotar\runtime.json` → `"versao": "1.1.0"`.
+3. Em `editor_reels\versao.py`, marque que o código novo exige esse runtime:
+   `RUNTIME_MINIMO = "1.1.0"`.
+4. Gere o instalador novo:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File empacotar\gerar.ps1
+```
+
+5. Mande o `EditorDeReels-Setup-1.1.0.exe` para quem usa (WhatsApp, Drive, link).
+
+O detalhe que evita o programa quebrar na mão de outra pessoa: quem estiver com o
+instalador antigo e clicar em **Atualizar** não recebe esse código. O programa compara
+`RUNTIME_MINIMO` com o runtime instalado e avisa: *"a versão 1.1.0 precisa de um
+instalador mais novo"*. Ela continua usando a versão que funciona até você mandar o
+instalador.
+
+---
+
+## Resumo do que você faz em cada caso
+
+| Você mudou… | Sobe versão em | A pessoa… |
+|---|---|---|
+| código do editor | `versao.py` + `empacotar\versao.json` | clica em **Atualizar** (~250 KB) |
+| biblioteca, ffmpeg, modelo | `runtime.json` + `RUNTIME_MINIMO` | instala o setup novo (~1,5 GB) |
+| nada (só teste) | nada | não recebe nada |
+
+---
+
+## Gerar o instalador
+
+```powershell
+powershell -ExecutionPolicy Bypass -File empacotar\gerar.ps1
+```
+
+O script confere o que vai embutido (baixa o que faltar), monta a pasta do programa com
+o PyInstaller, roda o autoteste dentro do `.exe` gerado e o teste da camada de
+atualização, e só então fecha tudo num instalador. Se um dos dois testes falhar, ele
+para e não gera instalador nenhum — é de propósito: pacote quebrado não sai daqui.
+
+O instalador exige o [Inno Setup](https://jrsoftware.org/isdl.php) na máquina:
+
+```powershell
+winget install --id JRSoftware.InnoSetup
+```
+
+Sem ele o script para na pasta pronta — que também serve: dá para zipar
+`empacotar\dist\EditorDeReels` e mandar assim.
+
+O que já foi baixado antes é reaproveitado, então da segunda vez em diante o build leva
+poucos minutos.
+
+## Quando algo não funciona na máquina de outra pessoa
+
+Peça o autoteste — ele roda cada peça de verdade e aponta a que falhou:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Editor de Reels\editar-cli.exe" --autoteste
+```
+
+E o diagnóstico, que é mais curto e diz de onde o código está sendo carregado:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Editor de Reels\editar-cli.exe" --diagnostico
+```
+
+Os dois estão no Menu Iniciar, em **Editor de Reels**. É por aí que se descobre se o
+problema é instalação, atualização ou conta. O `gerar.ps1` roda o autoteste antes de
+fechar o instalador, justamente para um pacote incompleto não sair daqui.

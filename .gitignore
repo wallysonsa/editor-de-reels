@@ -1,3 +1,13 @@
 trabalhos/
+# memória aprendida: nomes de cliente, copy de campanha, paletas. Material de
+# cliente, fica fora do Git. O instalador a embute desta máquina (ver o .spec).
+dados/
 __pycache__/
 *.pyc
+
+empacotar/vendor/
+empacotar/build/
+empacotar/dist/
+empacotar/*.log
+conta.json
+empacotar/saida/

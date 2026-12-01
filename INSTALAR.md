@@ -1,102 +1,134 @@
-# Instalar o Editor de Reels em outro notebook
+# Instalar o Editor de Reels
 
-O programa inteiro são 31 arquivos (~1 MB de código mais a fonte e os dados aprendidos).
-O que pesa não é o programa: são os pré-requisitos (Python, ffmpeg, Chrome, Claude) e o
-modelo do Whisper, que o próprio programa baixa na primeira vez.
+O programa vem num instalador único, com tudo dentro: Python, bibliotecas, ffmpeg,
+Chromium e os modelos de transcrição. **Não é preciso instalar Python, nem ffmpeg, nem
+Chrome, nem Git.**
 
-A pasta `trabalhos\` (os vídeos já editados, 2 GB neste PC) **não** vai junto — cada
-notebook tem a sua. A pasta `dados\` vai junto, porque é a memória do programa
-(correções de transcrição, vocabulário, cores de marca, planos aprovados).
-
----
-
-## 1. Pré-requisitos no notebook novo
-
-| O que | Como | Detalhe importante |
-|---|---|---|
-| **Python 3.12** | python.org → Windows installer (64-bit) | Marque **Add python.exe to PATH**. Deixe a instalação **só para você** (não marque "for all users"), para ficar em `%LOCALAPPDATA%\Programs\Python\Python312` — é o caminho que o `Abrir Editor de Reels.vbs` procura |
-| **ffmpeg (full build)** | gyan.dev/ffmpeg/builds → "full" | Descompacte e deixe `ffmpeg.exe` e `ffprobe.exe` em **`C:\ffmpeg\bin`** (ou qualquer pasta que esteja no PATH) |
-| **Google Chrome** | google.com/chrome | O programa usa o Chrome instalado para desenhar os motion graphics |
-| **App Claude (Claude Code)** | claude.ai/download | Entre com **a mesma conta deste PC**. É o login da conta que dá acesso, não o computador — não precisa de chave de API |
-| **Git** | git-scm.com | Só para baixar e atualizar o programa |
-
-## 2. Baixar o programa
-
-No notebook novo, abra o PowerShell e rode:
-
-```powershell
-git clone https://github.com/wallysonsa/editor-de-reels.git "$HOME\Documents\CLAUDE EDITOR DE VIDEOS"
-```
-
-(Se o repositório tiver outro nome ou dono, troque a URL.)
-
-## 3. Instalar as bibliotecas Python
-
-```powershell
-cd "$HOME\Documents\CLAUDE EDITOR DE VIDEOS"; python -m pip install -r requisitos.txt
-```
-
-Não precisa rodar `playwright install`: o programa usa o Chrome que já está instalado.
-
-## 4. Conferir se está tudo no lugar
-
-```powershell
-cd "$HOME\Documents\CLAUDE EDITOR DE VIDEOS"; python -c "from editor_reels import config; print('ffmpeg:', config.FFMPEG); print('chrome:', config.CHROME); print('claude:', config.find_claude())"
-```
-
-As três linhas têm que mostrar um caminho. Se alguma reclamar, falta aquele pré-requisito
-(ou o caminho dele precisa entrar em `editor_reels\config.py`).
-
-## 5. Abrir
-
-Dois cliques em **Abrir Editor de Reels.vbs**. Para ter o atalho na área de trabalho:
-clique com o botão direito no `.vbs` → Enviar para → Área de trabalho (criar atalho).
-
-Na **primeira análise** o programa baixa os modelos do Whisper (`medium` e `small`,
-cerca de 1,9 GB) para `%USERPROFILE%\.cache\huggingface`. Isso acontece uma vez só —
-deixe a internet livre nessa primeira vez. Se quiser evitar o download, copie a pasta
-`.cache\huggingface` deste PC para o mesmo lugar no notebook novo.
+> Para atualizar o programa depois, veja [ATUALIZAR.md](ATUALIZAR.md).
+> Para mexer no código, veja a seção "Trabalhar no código" no fim deste arquivo.
 
 ---
 
-## Manter os dois notebooks iguais
+## 1. Instalar
 
-Os dois usam o mesmo repositório. A regra é simples: **antes de trabalhar, `git pull`;
-depois de mexer em algo, `git push`.**
+Dois cliques em **EditorDeReels-Setup-1.0.0.exe** → Avançar → Instalar.
 
-Puxar o que mudou no outro notebook:
+- Não pede senha de administrador (instala em `%LOCALAPPDATA%\Programs\Editor de Reels`).
+- Ocupa cerca de 3 GB em disco.
+- O Windows pode mostrar "Windows protegeu o seu PC" — é só porque o instalador não tem
+  assinatura digital paga. Clique em **Mais informações → Executar assim mesmo**.
+- Cria atalho na área de trabalho e no Menu Iniciar.
 
-```powershell
-cd "$HOME\Documents\CLAUDE EDITOR DE VIDEOS"; git pull
+Pronto: o programa já abre e já edita.
+
+## 2. Ligar a sua conta do Claude
+
+O editor usa o Claude para o **plano criativo** do vídeo: quais frases entram, em que
+ordem, onde entra cada card, que cores usar. O resto (transcrever, cortar, enquadrar,
+renderizar) é feito na sua máquina, sem internet.
+
+Cada instalação usa a conta de quem está nela. Na lateral do programa, clique em
+**Minha conta…** e escolha:
+
+### Opção A — Claude Code (a sua assinatura)
+
+1. Baixe o app Claude em [claude.ai/download](https://claude.ai/download) e entre com a
+   sua conta (Pro ou Max).
+2. No editor, deixe a opção **Automático** ou **Claude Code**.
+
+O programa encontra o Claude Code sozinho e usa a sua assinatura. Não tem nada para
+digitar e não aparece cobrança extra: o plano criativo entra no consumo normal da sua
+assinatura.
+
+### Opção B — Chave da API (você paga por uso)
+
+1. Entre em [console.anthropic.com](https://console.anthropic.com) → **API keys** →
+   **Create key** e copie a chave (começa com `sk-ant-`).
+2. No editor: **Minha conta… → Chave da API**, cole a chave, clique em **Testar** e
+   depois em **Salvar**.
+
+A chave fica guardada **criptografada neste Windows** (DPAPI), só o seu usuário consegue
+abrir. Copiar o arquivo para outro computador não serve de nada. O custo é por uso e fica
+na casa de centavos de dólar por vídeo — o programa mostra quantos tokens cada plano
+gastou, no quadro da lateral.
+
+### Opção C — Offline (sem Claude)
+
+Funciona sem conta nenhuma: o plano sai de regras locais (corta pausas, escolhe apoios,
+tira as cores da embalagem, monta os cards pelo texto). Zero tokens, zero custo. O vídeo
+sai pronto, só com menos capricho nas escolhas criativas.
+
+Dá para alternar quando quiser: a caixinha **Usar o Claude no plano**, na lateral,
+desliga só para um trabalho.
+
+> Cada pessoa usa a conta dela. Não entre na conta de outra pessoa nem compartilhe a sua
+> chave: além de estourar o limite de uso, isso contraria os termos da Anthropic.
+
+## 3. Onde ficam as suas coisas
+
+| O que | Onde |
+|---|---|
+| Programa | `%LOCALAPPDATA%\Programs\Editor de Reels` |
+| Seus trabalhos e vídeos prontos | `%LOCALAPPDATA%\EditorDeReels\trabalhos` |
+| Memória do programa (correções, marcas, vocabulário) | `%LOCALAPPDATA%\EditorDeReels\dados` |
+| Conta do Claude (criptografada) | `%LOCALAPPDATA%\EditorDeReels\conta.json` |
+
+Desinstalar apaga o programa e **não** apaga os seus trabalhos nem a memória.
+
+## 4. Se algo der errado
+
+**Menu Iniciar → Editor de Reels → Testar a instalação**. Ele roda cada peça de verdade
+— ffmpeg, transcrição, Chromium, motion graphics, fonte, conta — e diz qual falhou:
+
+```
+  ffmpeg ............. OK — ffmpeg version 9.1-full_build
+  transcrição ........ OK — modelo small carregou e rodou
+  chromium + motion .. OK — motion graphic renderizado (76 KB)
+  Tudo certo: 9 de 9. Esta instalação está completa.
 ```
 
-Enviar o que você mudou neste:
+Tem também **Diagnóstico**, mais curto, que mostra a versão, de onde o código está sendo
+carregado e os caminhos de cada ferramenta. Mande uma dessas telas para quem te passou o
+programa — é por aí que se descobre se o problema é instalação, atualização ou conta.
+
+---
+
+## Trabalhar no código (para quem desenvolve o editor)
+
+Isto é só para quem vai mudar o programa, não para quem usa.
 
 ```powershell
-cd "$HOME\Documents\CLAUDE EDITOR DE VIDEOS"; git add -A; git commit -m "o que mudou"; git push
+git clone https://github.com/wallysonsa/editor-de-reels.git "$HOME\Documents\editor-de-reels"
+cd "$HOME\Documents\editor-de-reels"; python -m pip install -r requisitos.txt
 ```
 
-## Criar funcionalidades novas com o Claude no notebook novo
+Precisa de Python 3.12, e das ferramentas que o instalador normalmente embute: ffmpeg no
+PATH (ou em `C:\ffmpeg\bin`), Chrome instalado, e o Claude Code logado. Se você já gerou
+o pacote uma vez, o próprio `empacotar\vendor\` serve: o `config.py` procura ali primeiro,
+então ffmpeg, Chromium e modelos vêm de lá mesmo rodando do código.
 
-Funciona igual a este PC, porque o que dá acesso é a conta:
+```powershell
+python EditorReels.py                 # a interface
+python editar_cli.py --diagnostico    # conferir a instalação
+python editar_cli.py C:\brutos --offline   # editar sem gastar tokens
+```
 
-1. Abra o app Claude no notebook novo e entre com a mesma conta.
-2. Abra a pasta `CLAUDE EDITOR DE VIDEOS` como projeto (aba Code).
-3. Peça a mudança normalmente. O Claude edita os arquivos ali.
-4. No fim, `git add -A; git commit; git push` — e no outro notebook, `git pull`.
+Conferir que está tudo no lugar:
 
-Trabalhe em um notebook por vez. Se os dois mexerem no mesmo arquivo antes de um
-`pull`, o Git avisa do conflito no `push` e aí é preciso resolver à mão.
+```powershell
+python -c "from editor_reels import config, conta; print(config.FFMPEG); print(config.CHROME); print(conta.descrever())"
+```
 
-### O que o Claude **não** precisa no notebook novo
-O programa chama o Claude com `--setting-sources ""`, ou seja, sem skills, sem agentes
-e sem MCP. Então as skills e os agentes que existem neste PC (`editor-reels`,
-`edicao-reels-produto`...) **não** são necessários para o programa funcionar — eles só
-servem quando você conversa com o Claude. Se quiser levá-los também, copie
+Gerar o instalador: [ATUALIZAR.md](ATUALIZAR.md).
+
+### Manter dois computadores iguais
+
+Antes de trabalhar, `git pull`; depois de mexer, `git push`. Um computador por vez — se
+os dois mexerem no mesmo arquivo antes de um `pull`, o Git avisa do conflito.
+
+### O que o Claude não precisa no outro computador
+
+O programa chama o Claude com `--setting-sources ""`: sem skills, sem agentes, sem MCP.
+As skills deste PC (`edicao-reels-produto`, `reels-produto-briefing`…) servem para
+conversar com o Claude, não para o programa funcionar. Se quiser levá-las, copie
 `%USERPROFILE%\.claude\agents` e `%USERPROFILE%\.claude\skills`.
-
-## Sem internet para o Git? (pendrive)
-
-Copie a pasta `CLAUDE EDITOR DE VIDEOS` inteira **menos** `trabalhos\` e `__pycache__\`.
-Depois siga do passo 1 ao 5. Você perde só a atualização automática: para cada mudança
-nova, copiar de novo.

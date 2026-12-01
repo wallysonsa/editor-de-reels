@@ -16,7 +16,7 @@ def whisper(size: str | None = None):
     size = size or config.WHISPER_MODEL
     if size not in _whisper:
         from faster_whisper import WhisperModel
-        _whisper[size] = WhisperModel(size, device="cpu", compute_type="int8")
+        _whisper[size] = WhisperModel(config.whisper_path(size), device="cpu", compute_type="int8")
     return _whisper[size]
 
 
