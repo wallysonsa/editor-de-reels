@@ -154,8 +154,8 @@ def find_claude() -> str | None:
 
 CLAUDE_MODEL = "claude-opus-5-5"
 
-# Transcrição. "medium" acerta os nomes de marca que o "small" errava
-# (MP Linha Pura saía "Mps, Linia Pura"); custa ~0,8x o tempo do áudio.
+# Transcrição. O "medium" acerta nome de marca que o "small" transformava em outra
+# coisa (às vezes em três palavras no lugar de uma); custa ~0,8x o tempo do áudio.
 WHISPER_MODEL = "medium"
 WHISPER_BEAM = 5
 # a retranscrição de checagem só procura palavra cortada: o modelo pequeno dá conta

@@ -106,8 +106,8 @@ O desenho da legenda (tamanho, cor, contorno, posição, caracteres por linha) e
 
 ```json
 {
-  "linia pura": "Linha Pura",
-  "mps, linia pura": "MP Linha Pura",
+  "nutri maxi": "NutriMax",
+  "lin apura": "Linha Pura",
   "laquetose": "lactose"
 }
 ```
@@ -121,13 +121,13 @@ desse tipo que já estejam no arquivo continuam lá, mas não são aplicadas.
 
 Três jeitos de alimentar:
 1. **Corrigindo uma legenda** na aba Legendas — é o caminho normal. O programa compara o antes
-   e o depois e guarda o par sozinho ("linia pura" → "Linha Pura"), inclusive de várias palavras.
+   e o depois e guarda o par sozinho ("nutri maxi" → "NutriMax"), inclusive de várias palavras.
 2. **Corrigindo o texto de um card** — igual ao anterior, para palavras soltas.
 3. **Editando o arquivo à mão**, se preferir.
 
 `dados\vocabulario.json` é a lista de nomes de marca e produto que vai no prompt do Whisper
-antes de transcrever (Linha Pura, MP Linha Pura, Linha Leve, NutriMax, Renova Natural, Omega
-Labs, creatina, colágeno...). Escreva os nomes **acentuados e do jeito certo**: a forma do
+antes de transcrever (os nomes das marcas que você edita, creatina, colágeno...). Escreva
+os nomes **acentuados e do jeito certo**: a forma do
 prompt contagia a saída. Nomes que você corrige na aba Legendas entram aqui automaticamente.
 
 ## Motion graphics
@@ -163,7 +163,7 @@ Nada é pedido ao Claude de novo: o plano já está salvo em `trabalhos\<nome>\p
 
 ## O que o programa aprende
 Em `dados/`:
-- `correcoes.json` — correções de transcrição (ex.: laquetose → lactose, "linia pura" → Linha Pura). Aplicadas sozinhas nos próximos vídeos.
+- `correcoes.json` — correções de transcrição (ex.: laquetose → lactose, "nutri maxi" → NutriMax). Aplicadas sozinhas nos próximos vídeos.
 - `vocabulario.json` — nomes de marca e produto que vão no prompt do Whisper.
 - `marcas.json` — paleta e termos por marca.
 - `exemplos.jsonl` — planos aprovados, enviados como exemplo nas próximas chamadas.
@@ -172,9 +172,9 @@ Quando você corrige uma palavra de um card ou de uma legenda, o programa guarda
 
 ## Transcrição
 Modelo `medium` do Whisper, em português, rodando no seu PC (`WHISPER_MODEL` em `config.py`).
-Foi medido num take real da Linha Leve: o `small` escrevia "Mps, Linia Pura" nas três vezes
-que o nome aparece; o `medium`, com o vocabulário acentuado no prompt, escreve
-"MP Linha Pura" e acerta também cafeína, líquido, retenção e compulsão. Custa cerca de
+Foi medido num take real: o `small` quebrava o nome da marca em três palavras erradas, nas
+três vezes em que ele aparece; o `medium`, com o vocabulário acentuado no prompt, escreve o
+nome certo e acerta também cafeína, líquido, retenção e compulsão. Custa cerca de
 0,8 segundo por segundo de áudio — uns 30 segundos a mais por vídeo. A retranscrição de
 checagem no fim continua no modelo pequeno, que só procura palavra cortada pela edição.
 

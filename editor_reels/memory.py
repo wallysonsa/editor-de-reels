@@ -1,8 +1,8 @@
 """Memória local: tudo o que o programa aprende com as suas correções (zero tokens).
 
 dados/correcoes.json   {"laquetose": "lactose", ...}  aplicado em toda transcrição
-                       a chave pode ter várias palavras: {"mps, linia pura": "MP Linha Pura"}
-dados/vocabulario.json ["MP Linha Pura", "Linha Leve", ...]  vai no prompt do Whisper
+                       a chave pode ter várias palavras: {"nutri maxi": "NutriMax"}
+dados/vocabulario.json ["NutriMax", "creatina", ...]  vai no prompt do Whisper
 dados/marcas.json      {"nutrimax": {"primaria": "#F0262F", "secundaria": "#B5121A", "termos": [...]}}
 dados/exemplos.jsonl   planos finais aprovados (os mais recentes vão como exemplo ao Claude)
 """
@@ -19,10 +19,10 @@ BRANDS = config.DATA_DIR / "marcas.json"
 EXAMPLES = config.DATA_DIR / "exemplos.jsonl"
 VOCAB = config.DATA_DIR / "vocabulario.json"
 
-# nomes que o Whisper precisa ver escritos certo (acentuados, como saem na legenda)
+# Termos que o Whisper precisa ver escritos certo (acentuados, como saem na legenda).
+# Só os genéricos do ramo: os nomes das marcas com que VOCÊ trabalha entram sozinhos
+# em dados/vocabulario.json quando você corrige uma legenda, e ficam nesta máquina.
 VOCAB_PADRAO = [
-    "Linha Pura", "MP Linha Pura", "Linha Leve", "Linha Bela", "NutriMax", "Renova Natural",
-    "Omega Labs", "AB Distribuidora", "Volta Farma", "XY Suplementos",
     "creatina", "whey protein", "colágeno", "cafeína", "glutamina", "pré-treino", "termogênico",
     "retenção de líquido", "compulsão alimentar", "maçã verde", "sem lactose", "sem glúten",
     "lojista", "estoque", "brinde", "irresistível", "suplemento",
@@ -123,7 +123,7 @@ def _core(s: str) -> str:
 def apply_corrections_words(words: list[dict]) -> int:
     """Aplica as correções nas palavras transcritas, inclusive as de várias palavras.
 
-    "mps, linia pura" → "MP Linha Pura": as três palavras viram três
+    "nutri maxi forte" → "NutriMax Forte": as três palavras viram três
     (ou menos, juntando os tempos), mantendo a sincronia do trecho.
     """
     c = corrections_ativas()

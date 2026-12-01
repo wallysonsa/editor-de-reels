@@ -221,7 +221,7 @@ class Job:
         """Palavras do plano que não aparecem no áudio final.
 
         Tolerante: o Whisper grafa de formas diferentes a cada passada
-        (NutriMax/Nutrimaxi, estoque/stock, 2/dois). Só acusa quando nada parecido
+        (estoque/stock, 2/dois, maçã/maça). Só acusa quando nada parecido
         aparece por perto — o caso real de palavra cortada pela edição.
         """
         from difflib import SequenceMatcher

@@ -37,7 +37,7 @@ def build_lines(words: list[dict]) -> list[dict]:
 
     Fecha o bloco na pausa, na pontuação ou quando enche as duas linhas. Quando é o
     tamanho que obriga a cortar, volta até a última vírgula do bloco para não partir
-    um nome no meio ("MP Linha / Pura").
+    um nome no meio ("NutriMax / Forte").
     """
     limite = config.LEGENDA_MAX_CHARS * config.LEGENDA_MAX_LINHAS
     blocos: list[list[dict]] = []
