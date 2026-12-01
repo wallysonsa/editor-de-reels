@@ -119,6 +119,11 @@ Conferir que está tudo no lugar:
 python -c "from editor_reels import config, conta; print(config.FFMPEG); print(config.CHROME); print(conta.descrever())"
 ```
 
+A pasta `dados\` não vem no clone — é a memória aprendida (nomes de cliente, copy de
+campanha, paletas) e fica fora do Git de propósito. Sem ela o programa funciona e
+aprende do zero; o instalador só embute essa memória se a pasta existir na máquina
+onde o pacote é gerado.
+
 Gerar o instalador: [ATUALIZAR.md](ATUALIZAR.md).
 
 ### Manter dois computadores iguais
