@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.0",
+  "codigo": "1.0.1",
   "runtime_minimo": "1.0.0",
-  "notas": "Primeira versão empacotada: executável autossuficiente, conta do Claude por instalação e atualização do código pelo próprio programa."
+  "notas": "Os vídeos de apoio agora entram por cima da fala: a imagem troca e a voz continua, então o apoio aparece mesmo num Reels falado do começo ao fim. E o botão \"Checar atualizações\" agora instala e reabre o programa sozinho."
 }
