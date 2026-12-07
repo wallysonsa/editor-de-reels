@@ -82,6 +82,15 @@ ESTILOS = {
 }
 DUR_FOLGA = 1.0       # a duração final fica pelo menos isso abaixo do limite
 
+# ------------------------------------------------------------------ B-roll sobre a fala
+# Corte seco para o vídeo de apoio por cima do take em câmera: a voz continua,
+# só a imagem troca. É o que faz os apoios aparecerem mesmo sem narração.
+BROLL_EM_FALA = True
+BROLL_CUT_DUR = (1.2, 2.2)    # duração de cada entrada de apoio (mín., máx.)
+BROLL_CUT_INICIO = 2.0        # não cobre o começo (o apresentador aparece primeiro)
+BROLL_CUT_FIM = 1.2           # nem o fecho do take
+BROLL_CUT_MIN_TAKE = 6.0      # take curto não ganha apoio
+
 # compatibilidade: valores do estilo padrão para quem ainda lê as constantes
 GAP_CUT = ESTILOS["padrao"]["gap_cut"]
 GAP_KEEP_BEFORE = ESTILOS["padrao"]["gap_keep_before"]

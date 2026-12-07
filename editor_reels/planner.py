@@ -55,7 +55,8 @@ ENTRADA: takes de fala (T1, T3...: apresentador em câmera), takes de narração
 
 SEQUÊNCIA (ordem = número do take):
 - Inclua as frases boas na ordem. Se uma frase aparece repetida (tropeço no fim de um take e regravação no seguinte), mantenha só a melhor versão (preferir a versão em câmera ou a mais completa). Remova frases truncadas, falsos começos e conectivos soltos.
-- Toda narração (T#N) precisa de "apoio" (escolha pelo conteúdo da fala e pela miniatura; não repita apoio se houver outros; dê preferência a apoios com duração >= duração do áudio). Takes de fala usam apoio "".
+- Toda narração (T#N) precisa de "apoio" (escolha pelo conteúdo da fala e pela miniatura; não repita apoio se houver outros; dê preferência a apoios com duração >= duração do áudio).
+- Takes de fala (em câmera) também usam B-roll: em "apoio" liste, separados por vírgula, os apoios que entram por cima da imagem enquanto a voz continua (ex.: "A2,A4"), na ordem em que devem aparecer, escolhidos pelo que a pessoa está dizendo. Deixe "" só se nenhum apoio combinar. O programa decide os instantes exatos e a duração de cada entrada.
 - Liste cada remoção em "removidos" com o motivo.
 
 CARDS (motion graphics, sem legenda; o produto é o protagonista; harmônico e sem exagero):

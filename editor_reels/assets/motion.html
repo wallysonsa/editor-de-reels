@@ -102,7 +102,7 @@ function build(data){
       case 'titulo': if(c.pilula)h+=P('pill',esc(c.pilula),c.t0); if(c.titulo)h+=P('title',hl(c.titulo,c.destaque),c.t0+(c.pilula?0.12:0)); break;
       case 'pilula': h+=P('pill',esc(c.pilula||c.titulo),c.t0); break;
       case 'carimbo': h+=P('stamp',hl(c.titulo||c.pilula,c.destaque),c.t0); break;
-      case 'destaque': if(c.pilula)h+=P('pill dark',esc(c.pilula),c.t0); h+=P('badge',ARROW+esc(c.titulo),c.t0+(c.pilula?0.12:0)); break;
+      case 'destaque': if(c.pilula)h+=P('pill dark',esc(c.pilula),c.t0); h+=P('badge',ARROW+esc(c.titulo||c.destaque),c.t0+(c.pilula?0.12:0)); break;
       case 'equacao': { if(c.pilula)h+=P('pill dark',esc(c.pilula),c.t0);
         const [a,b]=c.itens; const [an,at]=splitNum(a||''); const [bn,bt]=splitNum(b||'');
         parts.push(it[0]??c.t0); const ia=parts.length-1; parts.push(it[1]??c.t0+0.4); const ib=parts.length-1;

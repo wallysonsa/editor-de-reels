@@ -114,6 +114,15 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
             zoom_flag = (last_z == 1.0)
             item["zooms"] = zs
             item["boxes"] = [crop_box(info["width"], info["height"], z, t.get("rosto")) for z in zs]
+            # B-roll por cima do take em camera (a voz continua tocando)
+            item["cutaways"] = []
+            if config.BROLL_EM_FALA and apoios:
+                want = [x.strip() for x in seq.get("apoio", "").split(",") if x.strip() in apoios]
+                pool = want + [a for a in sorted(apoios, key=lambda k: -apoios[k]["dur"])
+                               if a not in want and a not in used_apoios]
+                if not pool:
+                    pool = sorted(apoios, key=lambda k: -apoios[k]["dur"])
+                item["cutaways"] = cutaway_pieces(apoios, pool, dur, est, used_apoios, notes, t["id"])
         else:
             want = [x.strip() for x in seq.get("apoio", "").split(",") if x.strip() in apoios]
             pool = want + [a for a in sorted(apoios, key=lambda k: -apoios[k]["dur"]) if a not in want and a not in used_apoios] \
@@ -143,6 +152,39 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
           "cortados": sorted(excluir or [])}
     tl["cards"] = place_cards(plan, tl)
     return tl
+
+
+def cutaway_pieces(apoios: dict, pool: list[str], dur: float, est: dict,
+                   used: list[str], notes: list[str], take_id: str) -> list[dict]:
+    """Entradas de B-roll por cima de um take em camera.
+
+    Devolve [{id, path, start, dur, at}], com "at" em segundos contados do
+    inicio do proprio take ja cortado. O audio da fala nao e tocado.
+    """
+    lo, hi = config.BROLL_CUT_DUR
+    livre_fim = config.BROLL_CUT_FIM
+    if not pool or dur < max(config.BROLL_CUT_MIN_TAKE, config.BROLL_CUT_INICIO + lo + livre_fim):
+        return []
+    cada = sum(est["broll_cada"]) / 2.0
+    out: list[dict] = []
+    t = config.BROLL_CUT_INICIO
+    i, tentativas = 0, 0
+    while t + lo <= dur - livre_fim and tentativas < len(pool) * 3:
+        aid = pool[i % len(pool)]
+        i += 1
+        tentativas += 1
+        a = apoios[aid]
+        d = min(hi, a["dur"] - 0.1, dur - livre_fim - t)
+        if d < lo:
+            continue
+        tentativas = 0
+        st = round(0.3 if a["dur"] > d + 0.8 else 0.0, 4)
+        out.append({"id": aid, "path": a["path"], "start": st, "dur": round(d, 4), "at": round(t, 4)})
+        if aid not in used:
+            used.append(aid)
+        notes.append(f"Take {take_id}: apoio {aid} cobre {t:.1f}s-{t + d:.1f}s (a voz continua).")
+        t += d + cada
+    return out
 
 
 def broll_pieces(apoios: dict, pool: list[str], want: list[str], dur: float, est: dict,
@@ -265,6 +307,10 @@ def area_at(tl: dict, t: float) -> dict:
     for it in tl["items"]:
         if it["offset"] - 0.001 <= t < it["offset"] + it["dur"]:
             if it["kind"] == "fala":
+                # durante uma entrada de B-roll o rosto nao esta na tela
+                local = t - it["offset"]
+                if any(c["at"] - 0.05 <= local < c["at"] + c["dur"] for c in it.get("cutaways") or []):
+                    return {"anchor": "top", "y": 220, "maxh": 720, "broll": True}
                 acc, idx = it["offset"], 0
                 for i, (s, e) in enumerate(it["intervals"]):
                     if t < acc + (e - s):

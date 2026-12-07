@@ -54,17 +54,61 @@ def render_overlay(cards: list[dict], paleta: dict, total: float, out_dir: Path,
 
 
 # ------------------------------------------------------------------ vídeo base
-def _speech_filters(it: dict, idx: int) -> tuple[list[str], list[str], int]:
-    """Filtros para um take em câmera: corta trechos, recorta e escala."""
-    v, a = [], []
+def video_segments(it: dict) -> list[dict]:
+    """Pedacos de VIDEO de um take em camera, na ordem em que entram.
+
+    Cada pedaco e {"tipo": "fala", "s", "e", "box"} ou
+    {"tipo": "apoio", "path", "start"}; todos trazem "frames" (contagem exata,
+    calculada pelo tempo de saida) para o video nao sair de sincronia com a voz.
+    """
+    cuts = sorted(it.get("cutaways") or [], key=lambda c: c["at"])
+    segs: list[dict] = []
+    acc = 0.0                                   # tempo de saida acumulado
     for k, (s, e) in enumerate(it["intervals"]):
-        cw, ch, x, y = it["boxes"][k]
-        v.append(f"[{idx}:v]trim={s}:{e},setpts=PTS-STARTPTS,crop={cw}:{ch}:{x}:{y},scale={W}:{H}:flags=lanczos,"
-                 f"fps={FPS},setsar=1[v{idx}_{k}]")
+        box = it["boxes"][k]
+        ini, fim = acc, acc + (e - s)           # janela deste trecho na saida
+        cur_out, pos = ini, s                   # onde estamos na saida / na fonte
+        for c in cuts:
+            c0, c1 = max(c["at"], cur_out), min(c["at"] + c["dur"], fim)
+            if c1 - c0 < 0.25:
+                continue
+            if c0 - cur_out > 0.08:
+                segs.append({"tipo": "fala", "s": pos, "e": pos + (c0 - cur_out), "box": box,
+                             "out0": cur_out, "out1": c0})
+            elif c0 > cur_out:
+                c0 = cur_out                    # sobra minuscula: o apoio comeca antes
+            pos += c0 - cur_out
+            segs.append({"tipo": "apoio", "id": c["id"], "path": c["path"],
+                         "start": c["start"] + (c0 - c["at"]), "out0": c0, "out1": c1})
+            pos += c1 - c0
+            cur_out = c1
+        if fim - cur_out > 0.04:
+            segs.append({"tipo": "fala", "s": pos, "e": e, "box": box, "out0": cur_out, "out1": fim})
+        acc = fim
+    for sg in segs:                             # frames exatos, sem arrasto
+        sg["frames"] = max(2, int(round(sg["out1"] * FPS)) - int(round(sg["out0"] * FPS)))
+    return segs
+
+
+def _speech_audio(it: dict, idx: int) -> list[str]:
+    """Audio de um take: so os trechos escolhidos, com fade curto nas pontas."""
+    a = []
+    for k, (s, e) in enumerate(it["intervals"]):
         d = e - s
         a.append(f"[{idx}:a]atrim={s}:{e},asetpts=PTS-STARTPTS,"
                  f"afade=t=in:st=0:d={config.AUDIO_FADE},afade=t=out:st={max(0, d - config.AUDIO_FADE):.4f}:d={config.AUDIO_FADE}[a{idx}_{k}]")
-    return v, a, len(it["intervals"])
+    return a
+
+
+def _broll_filter(bi: int, path: str, start: float, frames: int, label: str) -> str:
+    """Apoio com push-in suave, recortado no centro e com contagem de frames exata."""
+    info = media.probe(Path(path))
+    cw, ch, x, y = _center_box(info["width"], info["height"])
+    dur = frames / FPS
+    return (f"[{bi}:v]trim={start}:{start + dur + 0.3},setpts=PTS-STARTPTS,"
+            f"crop={cw}:{ch}:{x}:{y},scale={W * 2}:{H * 2}:flags=lanczos,"
+            f"zoompan=z='1+0.07*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
+            f"trim=end_frame={frames},setpts=PTS-STARTPTS,setsar=1[{label}]")
 
 
 def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
@@ -74,11 +118,23 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
     for it in tl["items"]:
         if it["kind"] == "fala":
             inputs += ["-i", it["path"]]
-            v, a, n = _speech_filters(it, idx)
-            filters += v + a
-            vlabels += [f"[v{idx}_{k}]" for k in range(n)]
-            alabels += [f"[a{idx}_{k}]" for k in range(n)]
+            si = idx
             idx += 1
+            filters += _speech_audio(it, si)
+            alabels += [f"[a{si}_{k}]" for k in range(len(it["intervals"]))]
+            for n, sg in enumerate(video_segments(it)):
+                lbl = f"v{si}_{n}"
+                if sg["tipo"] == "fala":
+                    cw, ch, x, y = sg["box"]
+                    filters.append(
+                        f"[{si}:v]trim={sg['s']}:{sg['e'] + 0.2},setpts=PTS-STARTPTS,"
+                        f"crop={cw}:{ch}:{x}:{y},scale={W}:{H}:flags=lanczos,fps={FPS},"
+                        f"trim=end_frame={sg['frames']},setpts=PTS-STARTPTS,setsar=1[{lbl}]")
+                else:
+                    inputs += ["-i", sg["path"]]
+                    filters.append(_broll_filter(idx, sg["path"], sg["start"], sg["frames"], lbl))
+                    idx += 1
+                vlabels.append(f"[{lbl}]")
         else:
             # áudio da narração (com os cortes) + vídeo dos apoios com push-in
             ai = idx
@@ -95,14 +151,8 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
                 inputs += ["-i", pc["path"]]
                 bi = idx
                 idx += 1
-                info = media.probe(Path(pc["path"]))
-                cw, ch, x, y = _center_box(info["width"], info["height"])
                 frames = max(2, int(round(pc["dur"] * FPS)))
-                filters.append(
-                    f"[{bi}:v]trim={pc['start']}:{pc['start'] + pc['dur'] + 0.2},setpts=PTS-STARTPTS,"
-                    f"crop={cw}:{ch}:{x}:{y},scale={W * 2}:{H * 2}:flags=lanczos,"
-                    f"zoompan=z='1+0.07*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
-                    f"trim=end_frame={frames},setpts=PTS-STARTPTS,setsar=1[bv{bi}]")
+                filters.append(_broll_filter(bi, pc["path"], pc["start"], frames, f"bv{bi}"))
                 vlabels.append(f"[bv{bi}]")
     n = len(vlabels)
     filters.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[vc]")

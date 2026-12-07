@@ -105,6 +105,9 @@ def eventos(tl: dict) -> list[dict]:
         for pc in it.get("apoios", [])[:-1]:
             acc += pc["dur"]
             ev.append({"t": acc, "tipo": "whoosh", "motivo": f"troca de B-roll ({pc['id']})"})
+        for c in it.get("cutaways", []) or []:
+            ev.append({"t": it["offset"] + c["at"], "tipo": "whoosh",
+                       "motivo": f"entra apoio {c['id']}"})
     # entrada de títulos e carimbos: um por bloco
     cta = None
     for c in tl["cards"]:

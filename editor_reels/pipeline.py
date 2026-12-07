@@ -69,7 +69,13 @@ class Job:
         if not self.clips:
             raise RuntimeError("Nenhum vídeo encontrado nessa pasta.")
         self.tipo = media.detect_job_type(self.clips)
+        conta = {k: sum(1 for c in self.clips if c.kind == k) for k in ("fala", "narracao", "apoio")}
         self.log(f"{len(self.clips)} arquivos · tipo detectado: {self.tipo}")
+        self.log(f"Reconhecidos: {conta['fala']} em câmera, {conta['narracao']} narração, "
+                 f"{conta['apoio']} de apoio (B-roll)")
+        for c in self.clips:
+            if c.kind == "apoio":
+                self.log(f"  apoio: {c.name}" + ("" if c.extra.get("has_audio") else " (sem áudio)"))
         if not (self.dir / estilo.ARQ).exists():
             self.est = estilo.padrao(self.tipo)
             estilo.save(self.dir, self.est)
@@ -106,6 +112,10 @@ class Job:
                 self.plan = planner.plan_with_claude(self.dir, self.name, self.an, self.log, self.est)
             except Exception as e:
                 self.log(f"Claude indisponível ({e}). Usando o plano local.")
+                if re.search(r"authenticat|login|unauthorized|401|token", str(e), re.I):
+                    exe = config.find_claude() or "claude"
+                    self.log("O Claude Code está deslogado. Rode isto uma vez no PowerShell "
+                             f'e repita o trabalho:  & "{exe}" auth login')
                 self.plan = planner.plan_offline(self.name, self.an, self.est)
         else:
             self.plan = planner.plan_offline(self.name, self.an, self.est)
@@ -137,7 +147,7 @@ class Job:
 
     def cut_signature(self) -> str:
         """Identifica o corte (sem os cards): se não mudou, o vídeo base é reaproveitado."""
-        data = [{k: it.get(k) for k in ("kind", "take", "intervals", "boxes", "apoios")} for it in self.tl["items"]]
+        data = [{k: it.get(k) for k in ("kind", "take", "intervals", "boxes", "apoios", "cutaways")} for it in self.tl["items"]]
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def cards_signature(self) -> str:
@@ -270,10 +280,18 @@ class Job:
              "## Sequência"]
         for s in p["sequencia"]:
             L.append(f"- {s['take']}: {', '.join(s['frases'])}" + (f" · apoio {s['apoio']}" if s["apoio"] else ""))
+        usos = []
+        for it in self.tl["items"]:
+            for c in it.get("cutaways", []) or []:
+                usos.append(f"- {it['offset'] + c['at']:.1f}s {c['id']} ({c['dur']:.1f}s) sobre {it['take']}")
+            for pc in it.get("apoios", []) or []:
+                usos.append(f"- {pc['id']} ({pc['dur']:.1f}s) na narração {it['take']}")
+        L += ["", "## Vídeos de apoio usados"] + (usos or ["- nenhum"])
         L += ["", "## Trechos removidos"] + [f"- {r['frase']}: {r['motivo']}" for r in p.get("removidos", [])]
         L += ["", "## Cards (confira os textos)"]
         for c in self.tl["cards"]:
-            txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), *c.get("itens", [])] if x)
+            txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), c.get("destaque"),
+                                        *c.get("itens", [])] if x)
             L.append(f"- {c['t0']:.1f}s [{c['tipo']}] {txt}")
         if self.cortes_tempo:
             L += ["", f"## Cortado para caber em {self.est['dur_max']:.0f} s"]

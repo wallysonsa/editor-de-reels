@@ -74,13 +74,34 @@ def _number(name: str) -> int:
     return int(m.group(1)) if m else 9999
 
 
-def classify(name: str) -> str:
-    n = name.lower()
-    if "apoio" in n or "b-roll" in n or "broll" in n:
+APOIO_PAT = re.compile(r"apoio|b-?\s?roll|cutaway|cut-?away|detalhe|close-?\s?up|insert|sem\s*[aá]udio|mudo", re.I)
+NARRA_PAT = re.compile(r"narra|voz\s?off|vo{2,}ff|locu[çc]", re.I)
+SILENCIO_DB = -50.0      # abaixo disso o arquivo é tratado como sem áudio
+SILENCIO_AMOSTRA = 25    # segundos analisados para decidir
+
+
+def classify(name: str, has_audio: bool | None = None, silent: bool | None = None) -> str:
+    """fala | narracao | apoio. Sem trilha de áudio (ou trilha muda) = apoio."""
+    if has_audio is False or silent is True:
         return "apoio"
-    if "narra" in n:
+    if APOIO_PAT.search(name):
+        return "apoio"
+    if NARRA_PAT.search(name):
         return "narracao"
     return "fala"
+
+
+def is_silent(path: Path, seconds: int = SILENCIO_AMOSTRA) -> bool:
+    """Trilha de áudio praticamente muda (apoio exportado com áudio vazio)."""
+    try:
+        r = subprocess.run([config.FFMPEG, "-hide_banner", "-v", "info", "-t", str(seconds),
+                            "-i", str(path), "-vn", "-af", "volumedetect", "-f", "null", "-"],
+                           capture_output=True, creationflags=NO_WINDOW)
+        err = r.stderr.decode("utf-8", "replace")
+        m = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?) dB", err)
+        return m is not None and float(m.group(1)) < SILENCIO_DB
+    except Exception:
+        return False
 
 
 def inventory(folder: Path) -> list[Clip]:
@@ -89,10 +110,21 @@ def inventory(folder: Path) -> list[Clip]:
         if p.suffix.lower() not in VIDEO_EXT or not p.is_file():
             continue
         info = probe(p)
-        clips.append(Clip(name=p.name, path=str(p), kind=classify(p.name), order=_number(p.name),
+        muda = False if not info["has_audio"] else is_silent(p)
+        kind = classify(p.name, info["has_audio"], muda)
+        clips.append(Clip(name=p.name, path=str(p), kind=kind, order=_number(p.name),
                           duration=info["duration"], width=info["width"], height=info["height"],
-                          fps=info["fps"], created=info["created"]))
+                          fps=info["fps"], created=info["created"],
+                          extra={"has_audio": info["has_audio"], "muda": muda}))
     clips.sort(key=lambda c: ({"fala": 0, "narracao": 0, "apoio": 1}[c.kind], c.order, c.name))
+    # numera de novo: o nome do arquivo pode não ter número (ou repetir), e cada
+    # take/apoio precisa de um id único (T1, T2N, A1...).
+    for grupo in (("fala", "narracao"), ("apoio",)):
+        n = 0
+        for c in clips:
+            if c.kind in grupo:
+                n += 1
+                c.order = n
     return clips
 
 
