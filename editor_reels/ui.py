@@ -58,6 +58,7 @@ class App(tk.Tk):
         self.edits = 0
         self.step = 0
         self.t_start = None
+        self.ocupado = False
         self.preview = preview.PreviewEngine()
         self._img = None
         self._style()
@@ -196,8 +197,9 @@ class App(tk.Tk):
         linha_conta.pack(fill="x")
         ttk.Button(linha_conta, text="Minha conta…", command=self.abrir_conta).pack(
             side="left", expand=True, fill="x", padx=(0, 3))
-        ttk.Button(linha_conta, text="Atualizar", command=self.procurar_atualizacao).pack(
-            side="left", expand=True, fill="x")
+        self.btn_upd = ttk.Button(linha_conta, text="Checar atualizações",
+                                  command=self.procurar_atualizacao)
+        self.btn_upd.pack(side="left", expand=True, fill="x")
 
         self.btn_an = ttk.Button(p, text="Analisar e planejar", command=self.run_plan, state="disabled")
         self.btn_an.pack(fill="x", pady=(10, 3))
@@ -235,51 +237,99 @@ class App(tk.Tk):
     def _conta_mudou(self):
         self.lbl_conta.config(text=conta.descrever())
 
+    def _upd_pronto(self, pronto: bool = True, texto: str = "Checar atualizações"):
+        """Estado do botão: parado e clicável, ou trabalhando e fora do ar."""
+        self.btn_upd.config(text=texto, state="normal" if pronto else "disabled")
+
     def procurar_atualizacao(self):
-        """Procura uma versão nova do código (só o editor, não o programa inteiro)."""
+        """Um clique: checa no GitHub, instala e reabre o programa já na versão nova."""
+        if self.ocupado:
+            messagebox.showinfo("Atualização",
+                                "Tem um trabalho rodando. Espere ele terminar para atualizar.")
+            return
+        self._upd_pronto(False, "Checando…")
+        self.log("Checando se há versão nova...")
+
         def trabalho():
             try:
                 info = atualizacao.verificar()
             except Exception as e:
-                self.q.put(("done", lambda e=e: messagebox.showwarning(
-                    "Atualização", f"Não deu para checar agora.\n\n{e}")))
+                self.q.put(("done", lambda e=e: self._aviso_upd(
+                    f"Não deu para checar agora.\n\n{e}\n\n"
+                    "Veja se este computador está na internet.", alerta=True)))
                 return
             if not info:
-                self.q.put(("done", lambda: messagebox.showinfo(
-                    "Atualização", f"Você já está na versão mais nova ({versao.CODIGO}).")))
+                self.q.put(("done", lambda: self._aviso_upd(
+                    f"Você já está na versão mais nova ({versao.CODIGO}).")))
                 return
             self.q.put(("done", lambda i=info: self._confirmar_atualizacao(i)))
 
         threading.Thread(target=trabalho, daemon=True).start()
 
+    def _aviso_upd(self, msg: str, alerta: bool = False):
+        """Devolve o botão ao normal e conta o que aconteceu."""
+        self._upd_pronto()
+        self.log(msg.splitlines()[0])
+        (messagebox.showwarning if alerta else messagebox.showinfo)("Atualização", msg)
+
     def _confirmar_atualizacao(self, info: dict):
+        self._upd_pronto()
+        nova = str(info["codigo"])
+        if atualizacao.modo_desenvolvimento():
+            # Aqui o código que roda é o do clone do Git. Baixar uma camada por cima
+            # esconderia o que ainda não foi commitado, então só avisamos.
+            self._aviso_upd(
+                f"Versão {nova} disponível no GitHub (esta cópia é a {versao.CODIGO}).\n\n"
+                "Este programa está rodando do código-fonte, da pasta do projeto, "
+                "então a atualização aqui é pelo Git:\n\n    git pull\n\n"
+                "O download pelo botão é para quem usa o programa instalado.")
+            return
         if not info.get("serve", True):
-            messagebox.showinfo(
-                "Atualização",
-                f"A versão {info['codigo']} precisa de um instalador mais novo "
+            self._aviso_upd(
+                f"A versão {nova} precisa de um instalador mais novo "
                 f"(mínimo {info['runtime_minimo']}; este é o {arranque.versao_runtime()}).\n\n"
                 "Baixe o instalador novo do Editor de Reels.")
             return
         notas = str(info.get("notas", "")).strip()
-        texto = f"Versão {info['codigo']} disponível (você tem a {versao.CODIGO})."
+        texto = f"Versão {nova} disponível (você tem a {versao.CODIGO})."
         if notas:
             texto += f"\n\n{notas}"
         texto += "\n\nBaixar e instalar agora?"
         if not messagebox.askyesno("Atualização", texto):
+            self.log(f"Versão {nova} disponível. Você escolheu não atualizar agora.")
             return
+
+        self._upd_pronto(False, "Atualizando…")
 
         def trabalho():
             try:
                 atualizacao.instalar(info, self.log)
-                self.q.put(("done", lambda: messagebox.showinfo(
-                    "Atualização",
-                    f"Versão {info['codigo']} instalada.\n\n"
-                    "Feche e abra o Editor de Reels para começar a usá-la.")))
+                self.q.put(("done", lambda: self._atualizou(nova)))
             except Exception as e:
-                self.q.put(("done", lambda e=e: messagebox.showerror(
-                    "Atualização", f"Não deu para instalar.\n\n{e}")))
+                self.q.put(("done", lambda e=e: self._aviso_upd(
+                    f"Não deu para instalar.\n\n{e}", alerta=True)))
 
         threading.Thread(target=trabalho, daemon=True).start()
+
+    def _atualizou(self, nova: str):
+        """Instalado. O programa se fecha e abre de novo na versão nova."""
+        self._upd_pronto()
+        if not messagebox.askyesno(
+                "Atualização",
+                f"Versão {nova} instalada.\n\n"
+                "O programa precisa abrir de novo para usá-la. Reiniciar agora?"):
+            self.log(f"Versão {nova} instalada. Ela entra na próxima vez que abrir o programa.")
+            return
+        try:
+            atualizacao.reiniciar()
+        except Exception as e:
+            messagebox.showwarning(
+                "Atualização",
+                f"A versão {nova} ficou instalada, mas não deu para reabrir o programa "
+                f"sozinho.\n\n{e}\n\nFeche e abra o Editor de Reels.")
+            return
+        self.destroy()
+        os._exit(0)      # o processo novo já nasceu; este sai sem esperar as threads
 
     def _paint_steps(self):
         for i, (dot, lab, n) in enumerate(self.step_lbls):
@@ -624,6 +674,10 @@ class App(tk.Tk):
 
     def _busy(self, on: bool, after_render=False):
         st = "disabled" if on else "normal"
+        self.ocupado = on
+        # atualizar no meio de uma análise ou render mataria o trabalho
+        if getattr(self, "btn_upd", None):
+            self.btn_upd.config(state=st)
         self.btn_an.config(state=st if self.folder else "disabled")
         self.btn_pick.config(state=st)
         self.btn_rd.config(state="normal" if (not on and self.job and self.job.tl) else "disabled")

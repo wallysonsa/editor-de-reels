@@ -12,6 +12,8 @@ import json
 import os
 import shutil
 import stat
+import subprocess
+import sys
 import tempfile
 import urllib.request
 import zipfile
@@ -69,6 +71,37 @@ def _baixar(url: str, destino: Path, timeout: int = 120) -> None:
 def instalada() -> str:
     """A versão do código que está rodando agora."""
     return versao.CODIGO
+
+
+def modo_desenvolvimento() -> bool:
+    """True quando o programa roda do código-fonte, dentro de um clone do Git.
+
+    Nesse caso o código que roda é o do próprio clone. Baixar uma camada por cima
+    esconderia o que ainda não foi enviado para o GitHub, então aqui a atualização
+    é um `git pull`, não um download. Quem usa o programa instalado nunca cai neste
+    caso: no .exe não existe pasta .git.
+    """
+    return not bool(getattr(sys, "frozen", False)) and (arranque.pacote_dir() / ".git").exists()
+
+
+def reiniciar() -> None:
+    """Abre o programa de novo, já na versão nova, e deixa este processo sair.
+
+    Quem fecha a janela é quem chama: aqui só nasce o processo novo, desligado
+    deste, para ele não morrer junto quando este terminar.
+    """
+    base = arranque.pacote_dir()
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable]
+    else:
+        entrada = base / "EditorReels.py"
+        if not entrada.exists():
+            raise RuntimeError(f"Não achei o {entrada.name} para abrir o programa de novo.")
+        cmd = [sys.executable, str(entrada)]
+    flags = 0
+    if os.name == "nt":
+        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    subprocess.Popen(cmd, cwd=str(base), close_fds=True, creationflags=flags)
 
 
 # ------------------------------------------------------------------ procurar

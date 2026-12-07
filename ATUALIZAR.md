@@ -34,9 +34,13 @@ cd "$HOME\Documents\editor-de-reels"
 git add -A; git commit -m "ajuste no card de CTA"; git push
 ```
 
-**No computador de quem usa:** a pessoa clica em **Atualizar**, na lateral do programa.
-Ele compara a versão, mostra a sua nota, baixa 360 KB e pede para fechar e abrir.
-Pronto. Ninguém reinstala nada.
+**No computador de quem usa:** a pessoa clica em **Checar atualizações**, na lateral do
+programa. Ele compara a versão, mostra a sua nota, pergunta se pode baixar, baixa os
+360 KB e pergunta se pode reiniciar — se ela aceitar, o programa se fecha e abre de novo
+já na versão nova. Um botão, nenhum reinstalar, nenhum passo à mão.
+
+Se um render estiver rodando, o botão fica fora do ar até terminar: atualizar no meio
+mataria o trabalho.
 
 O código novo fica em `%LOCALAPPDATA%\EditorDeReels\codigo\1.0.1\`, ao lado da versão
 que veio no instalador. Se der problema, apagar essa pasta volta para a anterior —
@@ -70,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File empacotar\gerar.ps1
 5. Mande o `EditorDeReels-Setup-1.1.0.exe` para quem usa (WhatsApp, Drive, link).
 
 O detalhe que evita o programa quebrar na mão de outra pessoa: quem estiver com o
-instalador antigo e clicar em **Atualizar** não recebe esse código. O programa compara
+instalador antigo e clicar em **Checar atualizações** não recebe esse código. O programa compara
 `RUNTIME_MINIMO` com o runtime instalado e avisa: *"a versão 1.1.0 precisa de um
 instalador mais novo"*. Ela continua usando a versão que funciona até você mandar o
 instalador.
@@ -81,7 +85,7 @@ instalador.
 
 | Você mudou… | Sobe versão em | A pessoa… |
 |---|---|---|
-| código do editor | `versao.py` + `empacotar\versao.json` | clica em **Atualizar** (360 KB) |
+| código do editor | `versao.py` + `empacotar\versao.json` | clica em **Checar atualizações** (360 KB) |
 | biblioteca, ffmpeg, modelo | `runtime.json` + `RUNTIME_MINIMO` | instala o setup novo (1,7 GB) |
 | nada (só teste) | nada | não recebe nada |
 
