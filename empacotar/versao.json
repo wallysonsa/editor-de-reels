@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.2",
+  "codigo": "1.0.3",
   "runtime_minimo": "1.0.0",
-  "notas": "Janela reorganizada: a lateral ficou só com o caminho e o estilo, os números do vídeo viraram uma faixa no topo, e agora há um único botão de ação no canto de baixo, que muda de nome conforme o passo. Sem trabalho aberto, a tela mostra por onde começar e os trabalhos recentes."
+  "notas": "Tema claro e escuro, na engrenagem, em Aparência. A troca é na hora, sem fechar o programa, e a escolha fica nesta máquina. As duas paletas foram medidas pela regra de contraste da WCAG: todo texto que se precisa ler passa de 4,5:1."
 }

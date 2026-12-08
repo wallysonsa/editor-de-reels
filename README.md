@@ -39,6 +39,11 @@ qual falhou, se alguma falhar.
    **Legendas** (blocos já sincronizados com a fala).
 4. **Renderizar**.
 
+A engrenagem, no alto à direita, guarda o que se mexe de vez em quando: a conta do Claude,
+**Checar atualizações** e **Aparência** — tema **Escuro** ou **Claro**. A troca é na hora,
+sem fechar o programa, e a escolha fica nesta máquina. As duas paletas foram medidas pela
+regra de contraste da WCAG: todo texto que você precisa ler passa de 4,5:1.
+
 O manual completo — efeitos sonoros, paletas, o dicionário de correções, motion graphics,
 como corrigir um vídeo já feito — está em **[LEIA-ME.md](LEIA-ME.md)**.
 

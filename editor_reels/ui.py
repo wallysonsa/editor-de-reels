@@ -12,17 +12,31 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 import arranque
 
 from . import (atualizacao, captions, config, conta, estilo, media, memory, pipeline, planner,
-               preview, versao)
+               preview, tema, versao)
 
-BG = "#121418"       # fundo
-PANEL = "#191c22"    # painéis
-CARD = "#21252d"     # campos e linhas
-LINE = "#2d323c"
-FG = "#eef0f3"
-MUTED = "#8b93a1"
-ACC = "#e23b4e"      # ação principal
-OK = "#36c07a"
-WARN = "#e8a33d"
+# Os nomes em maiúsculas que o arquivo inteiro usa, e o papel de cada um no tema.
+# Não são constantes de verdade: `_cores()` as relê quando a pessoa troca de tema
+# e `App.trocar_tema` refaz a janela em seguida. Quem escreve nelas é só `_cores()`.
+_PAPEIS = {
+    "BG": "fundo", "PANEL": "painel", "CARD": "cartao", "LINE": "risco",
+    "FG": "texto", "MUTED": "apagado",
+    "ACC": "acento",            # preenchimento: botão, barra, bolinha, risco da aba
+    "ACC_TXT": "acento_texto",  # quando o acento é a própria letra
+    "ACC_HOV": "acento_sobre", "ACC_OFF": "acento_off", "ON_ACC": "no_acento",
+    "OK": "ok", "WARN": "aviso",
+    "BTN": "botao", "BTN_HOV": "botao_sobre", "BTN_OFF": "botao_off",
+    "OFF": "desligado", "SEL": "selecao", "HEAD": "cabecalho",
+    "TROUGH": "trilho", "TIP": "balao", "FG_TIP": "balao_texto", "RING": "anel",
+}
+
+
+def _cores(nome: str | None = None) -> None:
+    """Relê as cores do tema escolhido para os nomes usados neste arquivo."""
+    c = tema.cores(nome)
+    globals().update({nome_py: c[papel] for nome_py, papel in _PAPEIS.items()})
+
+
+_cores()
 
 PREV_W, PREV_H = 212, 377      # previa do card, na proporcao 9:16
 SIDE_W = 212                   # lateral: só o caminho e o estilo, nada mais
@@ -68,7 +82,7 @@ class Dica:
         self.jan.wm_overrideredirect(True)
         self.jan.wm_geometry(f"+{self.w.winfo_rootx() + 16}"
                              f"+{self.w.winfo_rooty() + self.w.winfo_height() + 6}")
-        tk.Label(self.jan, text=self.texto, bg="#2b313b", fg=FG, font=("Segoe UI", 9),
+        tk.Label(self.jan, text=self.texto, bg=TIP, fg=FG_TIP, font=("Segoe UI", 9),
                  wraplength=250, justify="left", padx=10, pady=7).pack()
 
 STEPS = [("1", "Pasta dos brutos"), ("2", "Analisar e planejar"), ("3", "Revisar"), ("4", "Renderizar")]
@@ -127,6 +141,8 @@ class App(tk.Tk):
         self.acao = "pasta"
         self.jobs = []
         self._rotulo_upd = "Checar atualizações"
+        self.aba = "seq"
+        self.var_tema = tk.StringVar(value=tema.atual())
         self.preview = preview.PreviewEngine()
         self._img = None
         self._style()
@@ -153,23 +169,27 @@ class App(tk.Tk):
         s.configure("Muted.TLabel", foreground=MUTED, font=("Segoe UI", 9))
         s.configure("MutedP.TLabel", foreground=MUTED, background=PANEL, font=("Segoe UI", 9))
         s.configure("Big.TLabel", background=PANEL, font=("Segoe UI Semibold", 15))
-        s.configure("TButton", background="#2b313b", foreground=FG, padding=(14, 9), font=("Segoe UI", 10))
-        s.map("TButton", background=[("active", "#39404c"), ("disabled", "#1d2127")],
-              foreground=[("disabled", "#5c636e")])
-        s.configure("Accent.TButton", background=ACC, font=("Segoe UI Semibold", 10))
-        s.map("Accent.TButton", background=[("active", "#c7303f"), ("disabled", "#43222a")])
+        s.configure("TButton", background=BTN, foreground=FG, padding=(14, 9), font=("Segoe UI", 10))
+        s.map("TButton", background=[("active", BTN_HOV), ("disabled", BTN_OFF)],
+              foreground=[("disabled", OFF)])
+        # o texto do botão principal é branco nos dois temas: quem manda é o acento
+        # debaixo dele, não o tema, e foi por esse par que o acento foi escolhido
+        s.configure("Accent.TButton", background=ACC, foreground=ON_ACC,
+                    font=("Segoe UI Semibold", 10))
+        s.map("Accent.TButton", background=[("active", ACC_HOV), ("disabled", ACC_OFF)],
+              foreground=[("disabled", OFF)])
         s.configure("Ghost.TButton", background=PANEL, padding=(10, 7), font=("Segoe UI", 9))
         s.map("Ghost.TButton", background=[("active", CARD)])
         # as abas são desenhadas à mão (ver _build_abas): o clam levanta a escolhida
         # dois pixels e a fileira sai torta, e nem expand nem padding corrigem isso.
         # sem bordecolor o clam desenha um contorno e a barra parece um campo vazio
-        s.configure("TProgressbar", background=ACC, troughcolor="#23272e", borderwidth=0,
-                    thickness=4, bordercolor="#23272e", lightcolor=ACC, darkcolor=ACC)
+        s.configure("TProgressbar", background=ACC, troughcolor=TROUGH, borderwidth=0,
+                    thickness=4, bordercolor=TROUGH, lightcolor=ACC, darkcolor=ACC)
         s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
                     rowheight=28, borderwidth=0, bordercolor=PANEL, lightcolor=PANEL,
                     darkcolor=PANEL, relief="flat")
-        s.configure("Treeview.Heading", background="#242932", foreground=MUTED, font=("Segoe UI", 9), padding=(8, 7))
-        s.map("Treeview", background=[("selected", "#334055")], foreground=[("selected", FG)])
+        s.configure("Treeview.Heading", background=HEAD, foreground=MUTED, font=("Segoe UI", 9), padding=(8, 7))
+        s.map("Treeview", background=[("selected", SEL)], foreground=[("selected", FG)])
         s.configure("TCheckbutton", background=BG, foreground=FG, font=("Segoe UI", 10))
         s.map("TCheckbutton", background=[("active", BG)])
         s.configure("TEntry", fieldbackground=CARD, foreground=FG, insertcolor=FG, padding=7)
@@ -228,13 +248,22 @@ class App(tk.Tk):
 
     def _menu_config(self):
         """O que se mexe uma vez por mês sai da lateral e mora aqui."""
-        m = tk.Menu(self, tearoff=0, bg=CARD, fg=FG, activebackground="#334055",
+        m = tk.Menu(self, tearoff=0, bg=CARD, fg=FG, activebackground=SEL,
                     activeforeground=FG, bd=0, font=("Segoe UI", 9))
         m.add_command(label=conta.descrever(), state="disabled")
         m.add_separator()
         m.add_command(label="Minha conta…", command=self.abrir_conta)
         m.add_command(label=self._rotulo_upd, command=self.procurar_atualizacao,
                       state="disabled" if self.ocupado else "normal")
+        m.add_separator()
+        aparencia = tk.Menu(m, tearoff=0, bg=CARD, fg=FG, activebackground=SEL,
+                            activeforeground=FG, bd=0, font=("Segoe UI", 9))
+        for chave, rotulo in (("escuro", "Escuro"), ("claro", "Claro")):
+            aparencia.add_radiobutton(label=rotulo, value=chave, variable=self.var_tema,
+                                      command=lambda k=chave: self.trocar_tema(k),
+                                      state="disabled" if self.ocupado else "normal",
+                                      selectcolor=FG)
+        m.add_cascade(label="Aparência", menu=aparencia)
         try:
             m.tk_popup(self.btn_cfg.winfo_rootx(),
                        self.btn_cfg.winfo_rooty() + self.btn_cfg.winfo_height() + 2)
@@ -318,6 +347,7 @@ class App(tk.Tk):
 
     def ver_aba(self, chave: str):
         """Mostra uma aba e marca qual é. Só uma fica no ar por vez."""
+        self.aba = chave
         for k, (lab, risco) in self.abas.items():
             atual = k == chave
             lab.config(fg=FG if atual else MUTED)
@@ -363,7 +393,7 @@ class App(tk.Tk):
         # o botão de ação já está no rodapé: aqui o próprio cartão é o alvo do clique,
         # para não haver dois botões iguais disputando a mesma tarefa
         self.lbl_vazio_a = tk.Label(alvo, text="Clique aqui para escolher a pasta", bg=CARD,
-                                    fg=ACC, font=("Segoe UI Semibold", 10))
+                                    fg=ACC_TXT, font=("Segoe UI Semibold", 10))
         self.lbl_vazio_a.pack(pady=(0, 26))
         alvo.config(cursor="hand2")
         for w in (alvo, self.lbl_vazio_t, self.lbl_vazio_s, self.lbl_vazio_a):
@@ -427,6 +457,49 @@ class App(tk.Tk):
 
     def _acao(self):
         getattr(self, self.ACOES[self.acao][1])()
+
+    def trocar_tema(self, nome: str):
+        """Claro ou escuro, na hora.
+
+        Cada widget lê a cor na hora em que é criado, em dezenas de lugares. Em vez
+        de inventar um caminho paralelo que repinta tudo — e esquece um canto —,
+        releio as cores, refaço a janela e devolvo o estado que estava no ar.
+        """
+        if self.ocupado or nome == tema.atual():
+            self.var_tema.set(tema.atual())
+            return
+        tema.salvar(nome)
+        self.var_tema.set(nome)
+        _cores()
+
+        antes = {"aba": self.aba, "estilo": self._estilo_sel(), "step": self.step,
+                 "acao": self.acao, "claude": self.var_claude.get(),
+                 "registro": self.txt.get("1.0", "end-1c"),
+                 "trabalho": self.lbl_job.cget("text")}
+
+        for w in self.winfo_children():
+            w.destroy()
+        self.configure(bg=BG)
+        self._style()
+        self._build()
+
+        self.var_claude.set(antes["claude"])
+        self._claude_toggle()
+        if antes["estilo"]:
+            self._estilo_set(antes["estilo"])
+        if antes["registro"]:
+            self.txt.insert("end", antes["registro"])
+            self.txt.see("end")
+        self._set_step(antes["step"])
+        self._mostrar(bool(self.job))
+        if self.job:
+            self.lbl_job.config(text=antes["trabalho"])
+            self._fill()
+            self._busy(False, after_render=bool(getattr(self.job, "out", None)))
+        else:
+            self._estado_vazio()
+        self.ver_aba(antes["aba"])
+        self._set_acao(antes["acao"])
 
     # ------------------------------------------------------------------ conta e atualização
     def abrir_conta(self):
@@ -536,9 +609,10 @@ class App(tk.Tk):
         for i, (dot, lab, n) in enumerate(self.step_lbls):
             dot.delete("all")
             done, cur = i < self.step, i == self.step
-            fill = OK if done else (ACC if cur else "#2b313b")
+            fill = OK if done else (ACC if cur else BTN)
             dot.create_oval(3, 3, 19, 19, fill=fill, outline="")
-            dot.create_text(11, 11, text="✓" if done else n, fill="#fff" if (done or cur) else MUTED,
+            dot.create_text(11, 11, text="✓" if done else n,
+                            fill=ON_ACC if (done or cur) else MUTED,
                             font=("Segoe UI Semibold", 9))
             lab.configure(foreground=FG if (done or cur) else MUTED)
 
@@ -563,8 +637,8 @@ class App(tk.Tk):
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.tree.tag_configure("off", foreground="#5c636e")
-        self.tree.tag_configure("take", background="#242932")
+        self.tree.tag_configure("off", foreground=OFF)
+        self.tree.tag_configure("take", background=HEAD)
         self.tree.bind("<space>", self._toggle)
         self.tree.bind("<Double-1>", self._tree_click)
 
@@ -586,7 +660,7 @@ class App(tk.Tk):
         self.ctree.configure(yscrollcommand=sb.set)
         self.ctree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.ctree.tag_configure("off", foreground="#5c636e")
+        self.ctree.tag_configure("off", foreground=OFF)
         self.ctree.bind("<<TreeviewSelect>>", self._show_preview)
         self.ctree.bind("<Double-1>", self._edit_card)
         self.ctree.bind("<space>", self._toggle_card)
@@ -667,7 +741,7 @@ class App(tk.Tk):
             cv.create_rectangle(x, 0, x + w, 17, fill=p1, outline="")
             cv.create_rectangle(x, 17, x + w, 24, fill=p2, outline="")
             if p1.lower() == cur["primaria"].lower():
-                cv.create_rectangle(x + 1, 1, x + w - 1, 24, outline="#ffffff", width=2)
+                cv.create_rectangle(x + 1, 1, x + w - 1, 24, outline=RING, width=2)
             self._preset_hit.append((x, x + w, p1, p2, nome))
         for k, lab in (("primaria", "Principal"), ("secundaria", "Fecho")):
             c = cur[k]
