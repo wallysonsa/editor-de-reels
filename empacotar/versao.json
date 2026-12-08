@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.0",
+  "codigo": "1.0.1",
   "runtime_minimo": "1.0.0",
-  "notas": "Primeira versão empacotada: executável autossuficiente, conta do Claude por instalação e atualização do código pelo próprio programa."
+  "notas": "Entrar na minha conta Claude agora instala o Claude Code se ele não estiver nesta máquina, em vez de só avisar. Corrige também as mensagens e os guias, que confundiam o app do Claude com o Claude Code."
 }

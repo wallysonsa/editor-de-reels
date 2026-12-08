@@ -52,8 +52,9 @@ Cada instalação usa a conta do seu próprio dono, em **Minha conta…**. São 
 | **Chave da API** | a chave da pessoa, guardada criptografada com a DPAPI do Windows |
 | **Offline** | o plano sai de regras locais, sem gastar nada. Você ajusta na revisão |
 
-A assinatura precisa do Claude nesta máquina ([claude.ai/download](https://claude.ai/download))
-e de um login, uma vez só, pelo botão do próprio editor. **Estar logado no app do Claude não
+A assinatura precisa do Claude Code nesta máquina — que é um programa à parte do app do
+Claude — e de um login, uma vez só, pelo botão do próprio editor, que instala o Claude Code
+se ele não estiver aí. **Estar logado no app do Claude não
 basta**: o app guarda a conta num lugar que um programa de fora não lê. O editor confere o
 login antes de pedir o plano, então não quebra no meio da edição por causa disso — na pior
 hipótese avisa e segue offline.

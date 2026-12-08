@@ -22,6 +22,7 @@ import ctypes
 import json
 import os
 import subprocess
+import tempfile
 from ctypes import wintypes
 from pathlib import Path
 
@@ -141,7 +142,58 @@ def cli_logado(exe: str, timeout: int = 25) -> bool | None:
         return None
 
 
-URL_CLAUDE_CODE = "https://claude.ai/download"
+# O app do Claude e o Claude Code são coisas diferentes: instalar o app não deixa um
+# claude.exe onde config.claude_candidatos() procura — ele só provisiona o CLI depois
+# de aberto e logado, e nem sempre. Por isso o link aqui é o do Claude Code, não o do
+# app, e existe instalar_claude_code() para resolver sem a pessoa sair do programa.
+URL_CLAUDE_CODE = "https://docs.claude.com/en/docs/claude-code/setup"
+
+# Instalador oficial da Anthropic para Windows. Deixa o claude.exe em
+# %USERPROFILE%\.local\bin, que é o terceiro lugar que config.claude_candidatos() olha.
+INSTALADOR_CLAUDE_CODE = "https://claude.ai/install.cmd"
+
+
+class FaltaClaudeCode(RuntimeError):
+    """Não há Claude Code nesta máquina — caso que instalar_claude_code() resolve.
+
+    É uma classe separada para a interface poder oferecer a instalação em vez de só
+    mostrar o erro: todo o resto continua tratando como RuntimeError.
+    """
+
+
+def instalar_claude_code(timeout: int = 1800) -> str:
+    """Instala o Claude Code nesta máquina. Devolve o caminho do claude.exe.
+
+    Roda o instalador oficial da Anthropic numa janela própria, para quem está
+    usando ver o progresso em vez de encarar um programa parado. Bloqueia até a
+    janela fechar, então quem chama precisa estar fora da interface.
+
+    Levanta RuntimeError se terminar sem deixar um claude.exe utilizável.
+    """
+    if os.name != "nt":
+        raise RuntimeError("A instalação automática só funciona no Windows. "
+                           f"Instale à mão: {URL_CLAUDE_CODE}")
+    destino = Path(tempfile.gettempdir()) / "claude-code-install.cmd"
+    linha = f'curl -fsSL {INSTALADOR_CLAUDE_CODE} -o "{destino}" && "{destino}"'
+    try:
+        subprocess.run(["cmd", "/c", linha], timeout=timeout,
+                       creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("A instalação do Claude Code demorou demais e foi "
+                           "interrompida. Tente de novo com a internet livre.")
+    except OSError as e:
+        raise RuntimeError(f"Não deu para rodar o instalador do Claude Code: {e}")
+    finally:
+        try:
+            destino.unlink()
+        except OSError:
+            pass
+    exe = config.find_claude()
+    if not exe:
+        raise RuntimeError("O instalador rodou, mas o Claude Code não apareceu nesta "
+                           "máquina. Feche e abra o programa; se continuar assim, "
+                           f"instale à mão: {URL_CLAUDE_CODE}")
+    return exe
 
 
 def entrar(ao_terminar=None) -> str:
@@ -156,8 +208,9 @@ def entrar(ao_terminar=None) -> str:
     """
     cands = config.claude_candidatos()
     if not cands:
-        raise RuntimeError("O Claude Code não está nesta máquina. "
-                           f"Instale em {URL_CLAUDE_CODE} e tente de novo.")
+        raise FaltaClaudeCode(
+            "O Claude Code não está nesta máquina. Ele é um programa à parte do app "
+            "do Claude, e é dele que o editor precisa para usar a sua assinatura.")
     exe = cands[0]
     subprocess.Popen([exe, "auth", "login", "--claudeai"],
                      creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
