@@ -39,6 +39,12 @@ qual falhou, se alguma falhar.
    **Legendas** (blocos já sincronizados com a fala).
 4. **Renderizar**.
 
+Um trabalho aberto não prende o programa: **← Projetos**, ao lado do nome no topo, fecha o
+que está aberto e devolve a lista — dá para escolher outra pasta sem sair. Nada se perde: o
+trabalho continua em *Continuar um trabalho* e reabre com um clique. Na mesma lista, o **✕**
+de cada linha apaga aquele projeto — o plano, as legendas e o vídeo renderizado — para
+liberar espaço. Os takes brutos nunca são tocados: eles moram na sua pasta, não aqui.
+
 A engrenagem, no alto à direita, guarda o que se mexe de vez em quando: a conta do Claude,
 **Checar atualizações** e **Aparência** — tema **Escuro** ou **Claro**. A troca é na hora,
 sem fechar o programa, e a escolha fica nesta máquina. As duas paletas foram medidas pela

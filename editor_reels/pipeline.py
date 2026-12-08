@@ -28,6 +28,32 @@ def list_jobs() -> list[dict]:
     return sorted(out, key=lambda x: -x["quando"])
 
 
+def tamanho_job(job_dir: Path) -> int:
+    """Quanto o trabalho ocupa em disco, em bytes."""
+    total = 0
+    for f in Path(job_dir).rglob("*"):
+        try:
+            if f.is_file():
+                total += f.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def delete_job(job_dir: Path) -> None:
+    """Apaga a pasta de um trabalho - o plano, os renders e a checagem.
+
+    Os brutos nao sao tocados: eles moram na pasta do usuario, nao aqui. Antes de
+    apagar, confere que o caminho fica mesmo dentro de JOBS_DIR; um erro de chamada
+    nao deve virar um rmtree na pasta errada.
+    """
+    d = Path(job_dir).resolve()
+    raiz = config.JOBS_DIR.resolve()
+    if d == raiz or raiz not in d.parents:
+        raise ValueError(f"fora da pasta de trabalhos: {d}")
+    shutil.rmtree(d)
+
+
 class Job:
     def __init__(self, src_folder: str | Path, log=print, progress=lambda m, p: None):
         self.src = Path(src_folder)

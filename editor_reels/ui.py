@@ -118,6 +118,14 @@ def human(sec: float) -> str:
     return f"{m}m {s:02d}s" if m else f"{s}s"
 
 
+def tamanho(b: int) -> str:
+    """Bytes em MB ou GB, com a vírgula do português."""
+    mb = b / (1024 * 1024)
+    if mb >= 1024:
+        return f"{mb / 1024:.1f} GB".replace(".", ",")
+    return f"{mb:.0f} MB"
+
+
 def quando(ts: float) -> str:
     """Há quanto tempo, em palavras curtas. Diz mais que repetir "vídeo pronto"."""
     dias = (time.time() - ts) / 86400
@@ -249,6 +257,12 @@ class App(tk.Tk):
         ttk.Label(head, text="Editor de Reels", style="H1.TLabel").pack(side="left")
         self.lbl_job = ttk.Label(head, text="nenhum trabalho aberto", style="Muted.TLabel")
         self.lbl_job.pack(side="left", padx=14)
+        # sem isto o trabalho aberto era uma via de mão única: o botão do rodapé já
+        # tinha virado "Renderizar" e só fechando o programa dava para trocar de pasta
+        self.btn_proj = ttk.Button(head, text="←  Projetos", command=self.voltar_projetos,
+                                   state="disabled", style="Ghost.TButton")
+        self.btn_proj.pack(side="left")
+        Dica(self.btn_proj, "Fecha este trabalho e volta para a lista de projetos")
 
         self.btn_open = ttk.Button(head, text="Abrir pasta", command=self.open_out,
                                    state="disabled", style="Ghost.TButton")
@@ -983,6 +997,7 @@ class App(tk.Tk):
             self.btn_play.config(state="normal")
         if not on:
             self.lbl_eta.config(text="")
+        self._nav_estado()
 
     # ------------------------------------------------------------------ ações
     def _refresh_recent(self):
@@ -1003,11 +1018,82 @@ class App(tk.Tk):
                      font=("Segoe UI", 9)).pack(side="left", padx=(12, 9), pady=9)
             tk.Label(linha, text=j["nome"], bg=CARD, fg=FG,
                      font=("Segoe UI", 10)).pack(side="left")
+            Dica(linha, "Vídeo já renderizado" if pronto else "Planejado, ainda sem render")
+            x = tk.Label(linha, text="✕", bg=CARD, fg=MUTED, font=("Segoe UI", 10),
+                         cursor="hand2", padx=6)
+            x.pack(side="right", padx=(4, 10))
             tk.Label(linha, text=quando(j["quando"]), bg=CARD, fg=MUTED,
                      font=("Segoe UI", 9)).pack(side="right", padx=12)
-            Dica(linha, "Vídeo já renderizado" if pronto else "Planejado, ainda sem render")
             for w in (linha, *linha.winfo_children()):
                 w.bind("<Button-1>", lambda _e, k=i: self.open_recent(k))
+            # depois do laço: no ✕ o clique apaga, não abre
+            x.bind("<Button-1>", lambda _e, k=i: self.apagar_projeto(k))
+            x.bind("<Enter>", lambda _e, w=x: w.winfo_exists() and w.config(fg=ACC_TXT))
+            x.bind("<Leave>", lambda _e, w=x: w.winfo_exists() and w.config(fg=MUTED))
+            Dica(x, "Apagar este projeto")
+
+    def apagar_projeto(self, idx: int):
+        """Tira do disco o plano, as legendas e o render. Os brutos não são tocados."""
+        if self.ocupado or not (0 <= idx < len(self.jobs)):
+            return
+        j = self.jobs[idx]
+        espaco = tamanho(pipeline.tamanho_job(j["dir"]))
+        aberto = bool(self.job) and Path(self.job.dir) == Path(j["dir"])
+        if not messagebox.askyesno(
+                "Apagar projeto",
+                f"Apagar “{j['nome']}”?\n\n"
+                f"Saem o plano, as legendas e o vídeo renderizado: {espaco}.\n"
+                "Os takes brutos ficam onde estão — eles não moram aqui.\n\n"
+                "Isso não tem volta.",
+                icon="warning", default="no", parent=self):
+            return
+        try:
+            pipeline.delete_job(j["dir"])
+        except Exception as e:
+            messagebox.showerror("Não deu para apagar", str(e), parent=self)
+            return
+        self.log(f"Projeto apagado: {j['nome']} · {espaco} livres")
+        if aberto:
+            self._descarregar()
+        else:
+            self._refresh_recent()
+
+    def _nav_estado(self):
+        """Voltar para a lista só faz sentido com trabalho aberto e nada rodando."""
+        pode = bool(self.folder or self.job) and not self.ocupado
+        self.btn_proj.config(state="normal" if pode else "disabled")
+
+    def _descarregar(self):
+        """Fecha o trabalho aberto e limpa a janela, sem mexer em disco."""
+        self.job = None
+        self.folder = None
+        self.edits = 0
+        self.lbl_job.config(text="nenhum trabalho aberto")
+        self.tree.delete(*self.tree.get_children())
+        self.ctree.delete(*self.ctree.get_children())
+        self.ltree.delete(*self.ltree.get_children())
+        self.canvas.delete("all")
+        self._img = None
+        for v in self.info.values():
+            v.config(text="—")
+        self.pal.delete("all")
+        self.btn_open.config(state="disabled")
+        self.btn_play.config(state="disabled")
+        self.lbl_st.config(text="Escolha a pasta com os takes brutos.")
+        self._set_acao("pasta")
+        self._set_step(0)
+        self._mostrar(False)
+        self._estado_vazio()
+        self._nav_estado()
+
+    def voltar_projetos(self):
+        """O caminho de volta: o trabalho continua em disco e reabre pela lista."""
+        if self.ocupado:
+            return
+        nome = self.job.name if self.job else (self.folder.name if self.folder else "")
+        self._descarregar()
+        if nome:
+            self.log(f"Fechado: {nome}. Ele continua na lista, em CONTINUAR UM TRABALHO.")
 
     def choose(self):
         if self.ocupado:
@@ -1015,21 +1101,13 @@ class App(tk.Tk):
         d = filedialog.askdirectory(title="Pasta com os takes brutos")
         if not d:
             return
+        self._descarregar()
         self.folder = Path(d)
-        self.job = None
-        self.edits = 0
         self.lbl_job.config(text=self.folder.name)
-        self.tree.delete(*self.tree.get_children())
-        self.ctree.delete(*self.ctree.get_children())
-        self.canvas.delete("all")
-        for v in self.info.values():
-            v.config(text="—")
-        self.btn_open.config(state="disabled")
-        self.btn_play.config(state="disabled")
         self._set_acao("analisar")
-        self._mostrar(False)
         self._estado_vazio()
         self._set_step(1)
+        self._nav_estado()
         try:
             tipo = media.guess_type(self.folder)
         except Exception:
@@ -1055,6 +1133,7 @@ class App(tk.Tk):
             self.q.put(("done", self._fill))
             self.q.put(("done", lambda: self._set_step(2)))
             self.q.put(("done", lambda: self._busy(False, after_render=bool(getattr(job, "out", None)))))
+            self.q.put(("done", self._nav_estado))
             self.log(f"Trabalho reaberto: {job.name}. Ajuste e renderize de novo.")
         self._busy(True)
         self._bg(work)
