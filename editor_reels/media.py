@@ -11,7 +11,11 @@ import numpy as np
 
 from . import config
 
-VIDEO_EXT = {".mov", ".mp4", ".m4v", ".mkv", ".avi"}
+# O que o ffprobe abre e costuma sair de celular, câmera e tela gravada. Faltavam
+# .mts/.m2ts (AVCHD das filmadoras), .webm (gravador de tela) e .3gp — arquivos que
+# a pasta engolia em silêncio, deixando quem usa achando que o programa não viu.
+VIDEO_EXT = {".mov", ".mp4", ".m4v", ".mkv", ".avi", ".webm", ".mts", ".m2ts",
+             ".ts", ".wmv", ".flv", ".mpg", ".mpeg", ".3gp"}
 NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: não abre console no Windows
 
 
@@ -102,6 +106,23 @@ def is_silent(path: Path, seconds: int = SILENCIO_AMOSTRA) -> bool:
         return m is not None and float(m.group(1)) < SILENCIO_DB
     except Exception:
         return False
+
+
+def ignorados(folder: Path) -> list[str]:
+    """Arquivos da pasta que o inventário deixou de fora, para poder avisar.
+
+    Sem isto, um vídeo com extensão fora da lista (ou guardado numa subpasta) sumia
+    sem dizer nada: o registro falava "1 arquivos" e quem pôs três não tinha como
+    saber o que houve.
+    """
+    fora = []
+    for p in sorted(folder.iterdir()):
+        if p.is_dir():
+            if any(f.suffix.lower() in VIDEO_EXT for f in p.rglob("*") if f.is_file()):
+                fora.append(f"{p.name}\\ (subpasta: o programa só olha a pasta escolhida)")
+        elif p.suffix.lower() not in VIDEO_EXT:
+            fora.append(f"{p.name} (extensão {p.suffix or 'nenhuma'} não é de vídeo)")
+    return fora
 
 
 def inventory(folder: Path) -> list[Clip]:

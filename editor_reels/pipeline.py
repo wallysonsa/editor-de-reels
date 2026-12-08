@@ -101,7 +101,17 @@ class Job:
                  f"{conta['apoio']} de apoio (B-roll)")
         for c in self.clips:
             if c.kind == "apoio":
-                self.log(f"  apoio: {c.name}" + ("" if c.extra.get("has_audio") else " (sem áudio)"))
+                motivo = ""
+                if not c.extra.get("has_audio"):
+                    motivo = " (sem trilha de áudio)"
+                elif c.extra.get("muda"):
+                    motivo = " (áudio mudo nos primeiros segundos)"
+                self.log(f"  apoio: {c.name}{motivo}")
+        fora = media.ignorados(self.src)
+        if fora:
+            self.log(f"Fora do inventário ({len(fora)}):")
+            for n in fora:
+                self.log("  " + n)
         if not (self.dir / estilo.ARQ).exists():
             self.est = estilo.padrao(self.tipo)
             estilo.save(self.dir, self.est)
