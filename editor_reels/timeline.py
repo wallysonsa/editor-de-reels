@@ -1,6 +1,7 @@
 """Transforma (análise + plano) em uma linha do tempo exata: trechos, zoom, apoios e cards."""
 from __future__ import annotations
 
+import random
 import re
 import unicodedata
 
@@ -43,6 +44,17 @@ def intervals_for(words_by_phrase: list[list[dict]], dur: float, est: dict | Non
     return [tuple(x) for x in out]
 
 
+def fortes_do_plano(plan: dict) -> set[str]:
+    """Palavras que o plano marcou como importantes, já normalizadas.
+
+    São as mesmas que a legenda acende: a palavra de sincronia de cada card, o
+    destaque, e o que o Claude listar em "palavras_fortes". Aqui elas servem para
+    decidir onde cai o punch de zoom — corte e legenda marcam a mesma palavra.
+    """
+    from . import captions
+    return captions.palavras_fortes(plan)
+
+
 def crop_box(src_w: int, src_h: int, z: float, face: dict | None) -> tuple[int, int, int, int]:
     if src_w / src_h > 9 / 16:
         bh, bw = src_h, src_h * 9 / 16
@@ -72,8 +84,12 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
     apoios = {a["id"]: a for a in an["apoios"]}
     items, out_words, notes = [], [], []
     offset = 0.0
-    zoom_flag = False
     used_apoios: list[str] = []
+    zooms = list(est.get("zooms") or (1.0, 1.08))
+    prox_zoom = int(est.get("semente") or 1) % max(1, len(zooms))
+    ultimo_z = None
+    fortes = fortes_do_plano(plan) if est.get("punch") else set()
+    ultimo_punch = -99.0
     for seq in plan["sequencia"]:
         t = takes.get(seq["take"])
         if not t:
@@ -101,18 +117,31 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
         info = clips_info[t["path"]]
         item["src_w"], item["src_h"] = info["width"], info["height"]
         if t["tipo"] == "fala":
-            zs, last_z = [], None
+            # Zoom: percorre os níveis do estilo sem repetir o anterior, e segura o
+            # mesmo plano em trecho curto. Punch: nos cortes que caem numa palavra
+            # forte, a imagem entra um pouco maior e assenta em 4 frames.
+            zs, punches = [], []
+            acc_saida = offset
             for s, e in iv:
-                if last_z is None:
-                    z = 1.0 if not zoom_flag else 1.08
-                elif e - s < est["min_zoom_switch"]:
-                    z = last_z
+                if ultimo_z is not None and e - s < est["min_zoom_switch"]:
+                    z = ultimo_z
                 else:
-                    z = 1.08 if last_z == 1.0 else 1.0
+                    opts = [x for x in zooms if x != ultimo_z] or zooms
+                    z = opts[prox_zoom % len(opts)]
+                    prox_zoom += 1
                 zs.append(z)
-                last_z = z
-            zoom_flag = (last_z == 1.0)
+                ultimo_z = z
+                pw = next((w for f in chosen for w in f["words"]
+                           if s - 0.05 <= w["as"] <= s + config.PUNCH_JANELA), None)
+                bate = bool(fortes) and pw is not None and norm(pw["w"]) in fortes
+                ok = bate and (acc_saida - ultimo_punch) >= config.PUNCH_MIN_INTERVALO
+                punches.append(ok)
+                if ok:
+                    ultimo_punch = acc_saida
+                    notes.append(f"Punch de zoom em {acc_saida:.1f}s (palavra \u201c{pw['w']}\u201d).")
+                acc_saida += e - s
             item["zooms"] = zs
+            item["punches"] = punches
             item["boxes"] = [crop_box(info["width"], info["height"], z, t.get("rosto")) for z in zs]
             # B-roll por cima do take em camera (a voz continua tocando)
             item["cutaways"] = []
@@ -147,8 +176,10 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
         if k not in seen:
             seen.add(k)
             uniq.append(w)
+    guardar = ("id", "nome", "tipo", "selecao", "card_in", "card_out", "dur_max",
+               "semente", "legenda", "ritmo", "punch")
     tl = {"items": items, "words": uniq, "total": round(offset, 4), "notes": notes,
-          "estilo": {k: est[k] for k in ("id", "nome", "tipo", "selecao", "card_in", "card_out", "dur_max")},
+          "estilo": {k: est.get(k) for k in guardar},
           "cortados": sorted(excluir or [])}
     tl["cards"] = place_cards(plan, tl)
     return tl
@@ -165,16 +196,20 @@ def cutaway_pieces(apoios: dict, pool: list[str], dur: float, est: dict,
     livre_fim = config.BROLL_CUT_FIM
     if not pool or dur < max(config.BROLL_CUT_MIN_TAKE, config.BROLL_CUT_INICIO + lo + livre_fim):
         return []
-    cada = sum(est["broll_cada"]) / 2.0
+    # A cadência e a duração de cada entrada saem da semente do trabalho, dentro
+    # da faixa do estilo. Sem isto todo apoio entrava a cada N segundos exatos e
+    # dois vídeos diferentes tinham o mesmo pulso.
+    rnd = random.Random(f"{est.get('semente', 1)}|{take_id}")
     out: list[dict] = []
-    t = config.BROLL_CUT_INICIO
+    t = config.BROLL_CUT_INICIO + rnd.uniform(-0.4, 0.6)
     i, tentativas = 0, 0
     while t + lo <= dur - livre_fim and tentativas < len(pool) * 3:
         aid = pool[i % len(pool)]
         i += 1
         tentativas += 1
         a = apoios[aid]
-        d = min(hi, a["dur"] - 0.1, dur - livre_fim - t)
+        cada = rnd.uniform(*est["broll_cada"])
+        d = min(rnd.uniform(lo, hi), a["dur"] - 0.1, dur - livre_fim - t)
         if d < lo:
             continue
         tentativas = 0
@@ -191,13 +226,14 @@ def broll_pieces(apoios: dict, pool: list[str], want: list[str], dur: float, est
                  used: list[str], notes: list[str], take_id: str) -> list[dict]:
     """Corta o B-roll na cadência do estilo (um apoio a cada N segundos de narração)."""
     lo, hi = est["broll_cada"]
+    rnd = random.Random(f"{est.get('semente', 1)}|n|{take_id}")
     pieces, have, i, sem_progresso = [], 0.0, 0, 0
     while have < dur - 0.05 and pool and sem_progresso < len(pool):
         aid = pool[i % len(pool)]
         i += 1
         a = apoios[aid]
         resta = dur - have
-        alvo = resta if resta <= hi else max(lo, min(hi, resta - lo))
+        alvo = resta if resta <= hi else max(lo, min(hi, rnd.uniform(lo, hi)))
         st = 0.4 if a["dur"] > alvo + 0.6 else 0.0
         take_d = min(a["dur"] - st - 0.05, alvo, resta)
         if take_d < min(0.8, resta):
@@ -296,11 +332,16 @@ def _find_word(words, frase_ids, palavra, after=0.0):
     return None
 
 
-def faixa_legenda() -> float:
-    """Altura ocupada pela legenda no rodapé (0 quando a legenda está desligada)."""
+def faixa_legenda(est: dict | None = None) -> float:
+    """Altura ocupada pela legenda no rodapé (0 quando a legenda está desligada).
+
+    Depende do preset: a legenda palavra-por-palavra é bem mais alta que a de
+    bloco, e é essa altura que decide até onde um card de rodapé pode descer.
+    """
     if not config.LEGENDA_LIGADA:
         return 0.0
-    return config.LEGENDA_MARGEM_Y + config.LEGENDA_MAX_LINHAS * config.LEGENDA_TAM * 1.25 + 40
+    pres = config.legenda_preset((est or {}).get("legenda"))
+    return pres["margem_y"] + pres["max_linhas"] * pres["tam"] * 1.25 + 40
 
 
 def area_at(tl: dict, t: float) -> dict:
@@ -321,7 +362,8 @@ def area_at(tl: dict, t: float) -> dict:
                 if ht is None or ht - 150 >= 230:
                     return {"anchor": "top", "y": 130, "maxh": (ht - 160) if ht else 700}
                 # com legenda, o card de rodapé sobe para não encostar nela
-                base = config.OUT_H - faixa_legenda() if faixa_legenda() else 1660
+                faixa = faixa_legenda(tl.get("estilo"))
+                base = config.OUT_H - faixa if faixa else 1660
                 return {"anchor": "bottom", "y": round(min(1660, base)), "maxh": 560}
             return {"anchor": "top", "y": 220, "maxh": 720, "broll": True}
     return {"anchor": "top", "y": 220, "maxh": 700}

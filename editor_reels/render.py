@@ -33,6 +33,7 @@ def render_overlay(cards: list[dict], paleta: dict, total: float, out_dir: Path,
                                                                     "--disable-lcd-text", "--font-render-hinting=none"])
         pg = br.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
         pg.goto((config.ASSETS_DIR / "motion.html").as_uri())
+        pg.evaluate("() => fontesProntas()")      # medir com a Montserrat, não com a fonte de reserva
         pg.evaluate("d => build(d)", {"cards": cards, "paleta": paleta, "estilo": est or {}})
         pg.wait_for_timeout(300)
         for wi, (a, b) in enumerate(windows):
@@ -62,10 +63,12 @@ def video_segments(it: dict) -> list[dict]:
     calculada pelo tempo de saida) para o video nao sair de sincronia com a voz.
     """
     cuts = sorted(it.get("cutaways") or [], key=lambda c: c["at"])
+    punches = it.get("punches") or []
     segs: list[dict] = []
     acc = 0.0                                   # tempo de saida acumulado
     for k, (s, e) in enumerate(it["intervals"]):
         box = it["boxes"][k]
+        n_antes = len(segs)                     # para marcar o punch no 1o pedaco
         ini, fim = acc, acc + (e - s)           # janela deste trecho na saida
         cur_out, pos = ini, s                   # onde estamos na saida / na fonte
         for c in cuts:
@@ -84,6 +87,11 @@ def video_segments(it: dict) -> list[dict]:
             cur_out = c1
         if fim - cur_out > 0.04:
             segs.append({"tipo": "fala", "s": pos, "e": e, "box": box, "out0": cur_out, "out1": fim})
+        # o punch pertence ao corte, entao vai no primeiro pedaco de fala do trecho
+        if k < len(punches) and punches[k]:
+            primeiro = next((g for g in segs[n_antes:] if g["tipo"] == "fala"), None)
+            if primeiro is not None:
+                primeiro["punch"] = True
         acc = fim
     for sg in segs:                             # frames exatos, sem arrasto
         sg["frames"] = max(2, int(round(sg["out1"] * FPS)) - int(round(sg["out0"] * FPS)))
@@ -111,6 +119,31 @@ def _broll_filter(bi: int, path: str, start: float, frames: int, label: str) -> 
             f"trim=end_frame={frames},setpts=PTS-STARTPTS,setsar=1[{label}]")
 
 
+def _fala_filter(si: int, sg: dict, label: str) -> str:
+    """Um pedaco de take em camera, com ou sem punch de zoom no corte.
+
+    Sem punch e o de sempre: recorta, escala para 1080x1920 e trava a contagem
+    de frames. Com punch, o recorte e escalado 6% maior e um zoompan parte desse
+    6% ate 1,0 em quatro frames — como a janela visivel nunca passa do tamanho do
+    recorte, o punch nao amplia pixel nenhum alem do que ja seria ampliado.
+    """
+    cw, ch, x, y = sg["box"]
+    base = (f"[{si}:v]trim={sg['s']}:{sg['e'] + 0.2},setpts=PTS-STARTPTS,"
+            f"crop={cw}:{ch}:{x}:{y},")
+    if not sg.get("punch"):
+        return (base + f"scale={W}:{H}:flags=lanczos,fps={FPS},"
+                f"trim=end_frame={sg['frames']},setpts=PTS-STARTPTS,setsar=1[{label}]")
+    pz, pf = config.PUNCH_Z, config.PUNCH_FRAMES
+    w2, h2 = int(W * pz) // 2 * 2, int(H * pz) // 2 * 2
+    # as virgulas ficam dentro das aspas simples do zoompan, entao o filtergraph
+    # nao as confunde com separador de filtro
+    z = f"if(lt(on,{pf}),1+{pz - 1:.4f}*pow(1-on/{pf},2),1)"
+    return (base + f"scale={w2}:{h2}:flags=lanczos,fps={FPS},"
+            f"trim=end_frame={sg['frames']},setpts=PTS-STARTPTS,"
+            f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
+            f"setsar=1[{label}]")
+
+
 def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
     """Concatena todos os segmentos (vídeo + áudio) em um único arquivo."""
     inputs, filters, vlabels, alabels = [], [], [], []
@@ -125,11 +158,7 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
             for n, sg in enumerate(video_segments(it)):
                 lbl = f"v{si}_{n}"
                 if sg["tipo"] == "fala":
-                    cw, ch, x, y = sg["box"]
-                    filters.append(
-                        f"[{si}:v]trim={sg['s']}:{sg['e'] + 0.2},setpts=PTS-STARTPTS,"
-                        f"crop={cw}:{ch}:{x}:{y},scale={W}:{H}:flags=lanczos,fps={FPS},"
-                        f"trim=end_frame={sg['frames']},setpts=PTS-STARTPTS,setsar=1[{lbl}]")
+                    filters.append(_fala_filter(si, sg, lbl))
                 else:
                     inputs += ["-i", sg["path"]]
                     filters.append(_broll_filter(idx, sg["path"], sg["start"], sg["frames"], lbl))

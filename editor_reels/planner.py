@@ -21,8 +21,8 @@ _str = {"type": "string"}
 _arr = {"type": "array", "items": {"type": "string"}}
 PLAN_SCHEMA = {
     "type": "object", "additionalProperties": False,
-    "required": ["produto", "loja", "paleta", "sequencia", "cards", "prioridades", "correcoes",
-                 "removidos", "observacoes"],
+    "required": ["produto", "loja", "paleta", "sequencia", "cards", "prioridades",
+                 "palavras_fortes", "correcoes", "removidos", "observacoes"],
     "properties": {
         "produto": _str, "loja": _str, "observacoes": _str,
         "paleta": {"type": "object", "additionalProperties": False, "required": ["primaria", "secundaria"],
@@ -40,6 +40,9 @@ PLAN_SCHEMA = {
             "type": "object", "additionalProperties": False, "required": ["frase", "nivel"],
             "properties": {"frase": _str, "nivel": {"type": "string",
                            "enum": ["abertura", "principal", "secundario", "conectivo", "repeticao", "cta"]}}}},
+        "palavras_fortes": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["frase", "palavra"],
+            "properties": {"frase": _str, "palavra": _str}}},
         "correcoes": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["errado", "certo"],
             "properties": {"errado": _str, "certo": _str}}},
@@ -59,7 +62,9 @@ SEQUÊNCIA (ordem = número do take):
 - Takes de fala (em câmera) também usam B-roll: em "apoio" liste, separados por vírgula, os apoios que entram por cima da imagem enquanto a voz continua (ex.: "A2,A4"), na ordem em que devem aparecer, escolhidos pelo que a pessoa está dizendo. Deixe "" só se nenhum apoio combinar. O programa decide os instantes exatos e a duração de cada entrada.
 - Liste cada remoção em "removidos" com o motivo.
 
-CARDS (motion graphics, sem legenda; o produto é o protagonista; harmônico e sem exagero):
+CARDS (motion graphics; o produto é o protagonista; harmônico e sem exagero). A fala
+também sai LEGENDADA no vídeo, em blocos curtos, e a legenda acende em cor a palavra
+forte de cada bloco — então o card não precisa repetir o que a legenda já diz:
 - tipos: titulo (pilula pequena + titulo grande itálico; "destaque" = palavra do título na cor da marca), pilula (só a pílula), carimbo (titulo em estilo carimbo, 1-3 palavras), equacao (2 itens com "+" no meio, ex.: ["2 DISPLAYS","+1 GRÁTIS"]), selos (selos circulares, ex.: ["ZERO AÇÚCAR","ZERO LACTOSE"]), chips (pilula + lista de itens, ex.: ativos da fórmula/benefícios), destaque (selo inclinado com seta, ex.: "MAIOR ABSORÇÃO"), cta (pilula com a loja + titulo + itens[0] opcional como pílula extra).
 - Cada card entra SINCRONIZADO com a palavra falada: "frase" = id da frase, "palavra" = a palavra exata (como transcrita) onde o card entra. "palavras_itens" = para cada item, a palavra (da mesma frase ou da frase seguinte) em que ele entra ("" = entra junto com o card).
 - "ate_frase" = id da frase em cujo fim o card sai ("" = sai no fim da própria frase). Nunca dois cards principais ao mesmo tempo.
@@ -72,6 +77,12 @@ PRIORIDADES: classifique em "prioridades" TODA frase que você manteve na sequê
 - "secundario" (benefício de apoio, informação que o vídeo sobrevive sem), "conectivo" (ligação sem conteúdo), "repeticao" (repete o que já foi dito).
 É por essa lista que o programa encurta o vídeo quando passa do limite de tempo.
 
+PALAVRAS FORTES: em "palavras_fortes" liste de 1 a 3 palavras por frase mantida — o
+substantivo ou número que carrega o argumento daquela frase (nome do produto, ativo,
+benefício, preço, quantidade). Use a palavra EXATAMENTE como foi transcrita. É nelas
+que a legenda acende a cor da marca e que o corte ganha um empurrão de zoom, então
+escolha a palavra que você destacaria lendo a frase em voz alta. Não liste conectivos.
+
 PALETA: hex tirados da embalagem/marca (miniaturas). primaria = cor forte da marca, secundaria = tom mais escuro dela.
 Responda só com o JSON do esquema."""
 
@@ -79,16 +90,22 @@ Responda só com o JSON do esquema."""
 def system_prompt(est: dict | None = None) -> str:
     """O prompt base + o ritmo escolhido nos botões."""
     est = est or estilo.resolver([])
-    if est["id"] == "dinamico":
-        extra = (f"\n\nRITMO: dinâmico. O vídeo tem de caber em {est['dur_max']:.0f} SEGUNDOS no total "
+    lo, hi = est.get("card_cada", (3.0, 5.0))
+    if est.get("dur_max"):
+        extra = (f"\n\nRITMO: o vídeo tem de caber em {est['dur_max']:.0f} SEGUNDOS no total "
                  "(o programa corta as pausas, mas o texto precisa caber). Monte a sequência já dentro "
-                 "disso: escolha as frases mais fortes, corte repetição e conectivo, e deixe 1 card a "
-                 "cada 2-4 s. Mantenha abertura, argumento principal e CTA.")
+                 f"disso: escolha as frases mais fortes, corte repetição e conectivo, e deixe 1 card a "
+                 f"cada {lo:.0f}-{hi:.0f} s. Mantenha abertura, argumento principal e CTA.")
     else:
-        extra = ("\n\nRITMO: padrão. Sem limite de duração; mantenha o vídeo enxuto, com 1 card a cada 3-5 s.")
+        extra = (f"\n\nRITMO: sem limite de duração; mantenha o vídeo enxuto, "
+                 f"com 1 card a cada {lo:.0f}-{hi:.0f} s.")
     if est.get("tipo") == "evento":
         extra += ("\n\nTIPO: evento (recap). Ordem cronológica dos takes, o momento é o protagonista; "
-                  "cards mais curtos e menos frequentes.")
+                  "cards mais curtos e menos frequentes, e a legenda é discreta.")
+    else:
+        extra += ("\n\nTIPO: legendas / cortes dinâmicos. A legenda queimada é parte do visual: "
+                  "cards fortes e curtos nos pontos de virada, sem competir com a legenda. "
+                  "Varie os tipos de card ao longo do vídeo — não repita o mesmo tipo duas vezes seguidas.")
     return SYSTEM + extra
 
 
@@ -290,8 +307,16 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
         else:
             nivel = "principal"
         prio.append({"frase": fid, "nivel": nivel})
+    # palavras fortes do modo offline: a palavra mais longa de cada frase mantida,
+    # que é o palpite razoável sem nenhum entendimento do texto
+    fortes = []
+    for t, f in kept:
+        cand = sorted((w["w"] for w in f["words"]), key=lambda w: -len(w))
+        if cand and len(cand[0]) >= 5:
+            fortes.append({"frase": f["id"], "palavra": cand[0]})
     return {"produto": job_name, "loja": "", "paleta": {"primaria": p1, "secundaria": p2}, "sequencia": seq,
-            "cards": cards, "prioridades": prio, "correcoes": [], "removidos": removed,
+            "cards": cards, "prioridades": prio, "palavras_fortes": fortes,
+            "correcoes": [], "removidos": removed,
             "observacoes": "Plano gerado por regras locais (modo offline). Revise os cards.",
             "_origem": {"fonte": "offline", "tokens": 0}}
 

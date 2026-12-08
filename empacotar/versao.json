@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.8",
+  "codigo": "1.1.0",
   "runtime_minimo": "1.0.0",
-  "notas": "O registro agora mostra os arquivos que ficaram de fora do inventário e por quê, em vez de ignorá-los calado. E a lista de formatos aceitos cresceu: .mts e .m2ts de filmadora, .webm de gravação de tela, e outros."
+  "notas": "Os estilos mudaram: Produto virou \"Legendas / cortes dinâmicos\", Evento continua, e o limite de tempo saiu da lista de estilos e virou um seletor de duração. A legenda agora tem três presets (palavra-chave, palavra por palavra, bloco limpo) e acende na cor da marca a mesma palavra que dispara o card. Cada trabalho guarda uma semente: ela sorteia a animação de entrada de cada card entre sete desenhos, sem repetir a do card anterior, a cadência do B-roll e qual dos três whooshes toca em cada corte — o botão Variar motion sorteia outra. Entra também um whoosh de título (ar subindo e queda grave) e um punch de zoom nos cortes que caem numa palavra forte. Corrigido: o título era medido antes de a Montserrat carregar e às vezes estourava a largura da tela."
 }

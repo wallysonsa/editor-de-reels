@@ -8,7 +8,8 @@ programa e acompanha de fora.
 A interface gráfica não muda: este arquivo é novo e não é importado por ela.
 
     python editar_cli.py <pasta-de-brutos> [--trabalho NOME] [--offline]
-                         [--tipo produto|evento|dinamico] [--entregar DEST]
+                         [--estilo legendas|evento] [--duracao 45] [--legenda chave]
+                         [--entregar DEST]
 
 --offline faz o plano sem o Claude (zero tokens), para teste.
 O arquivo de status fica em `trabalhos/<NOME>/status.json` quando --trabalho é
@@ -289,8 +290,13 @@ def main(argv: list[str] | None = None) -> int:
                    help="Testa cada peça do programa nesta máquina e sai.")
     p.add_argument("--trabalho", default=None, help="Nome do trabalho para o arquivo de status.")
     p.add_argument("--offline", action="store_true", help="Plano sem o Claude (zero tokens).")
-    p.add_argument("--tipo", default=None, choices=["produto", "evento", "dinamico"],
-                   help="Estilo. Sem isso, o programa detecta.")
+    p.add_argument("--estilo", "--tipo", dest="estilo", default=None,
+                   choices=["legendas", "evento", "produto"],
+                   help="Estilo do vídeo (produto = nome antigo de legendas). Sem isso, detecta.")
+    p.add_argument("--duracao", default=None,
+                   help="Limite em segundos (ex.: 45) ou 'sem' para não ter limite.")
+    p.add_argument("--legenda", default=None, choices=sorted(config.LEGENDA_PRESETS),
+                   help="Preset de legenda. Sem isso, o do estilo.")
     p.add_argument("--entregar", default=None, help="Copia o resultado para esta pasta.")
     args = p.parse_args(argv)
 
@@ -320,10 +326,11 @@ def main(argv: list[str] | None = None) -> int:
 
         st.etapa("analisando", "lendo os brutos")
         job.scan()
-        if args.tipo:
-            job.set_estilo([args.tipo] if args.tipo != "dinamico" else ["produto", "dinamico"])
-        else:
-            job.set_estilo(job.est.get("selecao", ["produto"]))
+        dur = "manter"
+        if args.duracao is not None:
+            dur = None if str(args.duracao).lower().startswith("sem") else float(args.duracao)
+        job.set_estilo(args.estilo and [args.estilo] or job.est.get("selecao", ["legendas"]),
+                       dur, args.legenda or "manter")
         job.analyze()
 
         st.etapa("planejando", "montando o plano criativo")

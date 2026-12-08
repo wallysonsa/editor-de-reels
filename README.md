@@ -32,8 +32,8 @@ qual falhou, se alguma falhar.
 ## Usar
 
 1. **Escolher pasta…** — a pasta com os takes brutos de um vídeo.
-2. **Estilo do vídeo** — Produto ou Evento, somando *Dinâmico até 45 s* se quiser ritmo
-   rápido e teto de duração. Depois **Analisar e planejar**.
+2. **Estilo do vídeo** — *Legendas / cortes dinâmicos* ou *Evento (recap)*, mais o teto de
+   **Duração** e o preset de **Legenda**. Depois **Analisar e planejar**.
 3. Revise em três abas: **Sequência** (tira e devolve frases, troca o B-roll),
    **Cards** (prévia sobre o frame, edita o texto, escolhe a cor) e
    **Legendas** (blocos já sincronizados com a fala).

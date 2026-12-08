@@ -15,9 +15,9 @@ import numpy as np
 from . import config, media
 
 
-def _sig(cards, paleta) -> str:
-    """Identidade do conteúdo: texto, tempo e cor. Muda a cor, refaz o build()."""
-    return json.dumps([cards, paleta], sort_keys=True, default=str)
+def _sig(cards, paleta, est) -> str:
+    """Identidade do conteúdo: texto, tempo, cor e estilo. Muda qualquer um, refaz o build()."""
+    return json.dumps([cards, paleta, est], sort_keys=True, default=str)
 
 
 class PreviewEngine:
@@ -27,14 +27,19 @@ class PreviewEngine:
         self.t.start()
         self._sig = None
 
-    def request(self, base_mp4, cards, paleta, t, width, callback):
-        """Pede uma prévia; descarta pedidos antigos ainda na fila."""
+    def request(self, base_mp4, cards, paleta, t, width, callback, est=None):
+        """Pede uma prévia; descarta pedidos antigos ainda na fila.
+
+        `est` é o estilo do trabalho: é dele que saem a semente (e portanto as
+        animações sorteadas) e as durações de entrada/saída. Sem ele a prévia
+        mostrava uma animação e o vídeo final mostrava outra.
+        """
         while not self.q.empty():
             try:
                 self.q.get_nowait()
             except queue.Empty:
                 break
-        self.q.put((str(base_mp4), cards, paleta, float(t), int(width), callback))
+        self.q.put((str(base_mp4), cards, paleta, float(t), int(width), callback, est or {}))
 
     def close(self):
         self.q.put(None)
@@ -44,7 +49,7 @@ class PreviewEngine:
         page = browser = pw = None
         try:
             for job in iter(self.q.get, None):
-                base, cards, paleta, t, width, cb = job
+                base, cards, paleta, t, width, cb, est = job
                 try:
                     if page is None:
                         from playwright.sync_api import sync_playwright
@@ -55,9 +60,11 @@ class PreviewEngine:
                         page = browser.new_page(viewport={"width": config.OUT_W, "height": config.OUT_H},
                                                 device_scale_factor=1)
                         page.goto((config.ASSETS_DIR / "motion.html").as_uri())
-                    sig = _sig(cards, paleta)
+                        page.evaluate("() => fontesProntas()")
+                    sig = _sig(cards, paleta, est)
                     if sig != self._sig:
-                        page.evaluate("d => build(d)", {"cards": cards, "paleta": paleta})
+                        page.evaluate("d => build(d)",
+                                      {"cards": cards, "paleta": paleta, "estilo": est})
                         self._sig = sig
                     page.evaluate("t => render(t)", t)
                     png = page.screenshot(omit_background=True)

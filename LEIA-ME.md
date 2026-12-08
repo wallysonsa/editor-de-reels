@@ -23,48 +23,85 @@ A lateral mostra os quatro passos, os números do vídeo (duração, cards, trec
 
 Desmarque *Usar o Claude* para trabalhar offline, sem gastar nada: o plano sai de regras locais e você ajusta na revisão.
 
-## Estilo do vídeo (botões da lateral)
-Três botões, que podem ser combinados:
+## Estilo do vídeo (lateral)
+Dois estilos, que se excluem, mais dois seletores ao lado deles:
 
-| Botão | O que faz |
+| Estilo | O que faz |
 |---|---|
-| **Produto** | o fluxo de sempre: cortes limpos e motion graphics no padrão aprovado |
-| **Evento** | marca o vídeo como recap de evento. O corte aqui ainda é o de produto — o recap completo (ordem cronológica, transições, B-roll) continua no agente da pasta vigiada |
-| **Dinâmico até 45 s** | ritmo rápido e teto de 45 segundos. Soma com Produto ou com Evento |
+| **Legendas / cortes dinâmicos** | o fluxo do dia a dia: corte apertado, legenda animada com a palavra forte em destaque, motion graphics variados e punch de zoom nos cortes que caem numa palavra forte |
+| **Evento (recap)** | compilado de um evento em ordem cronológica. Respira mais, o momento é o protagonista: cards mais curtos e menos frequentes, legenda discreta |
 
-Produto e Evento se excluem; **Dinâmico até 45 s** se soma a qualquer um dos dois. Ao escolher a
-pasta, o programa já marca Produto ou Evento pelo nome dos arquivos — é só conferir.
+Ao escolher a pasta, o programa já marca um dos dois pelo nome dos arquivos — é só conferir.
 
-O que muda em cada ritmo:
+| Seletor | O que faz |
+|---|---|
+| **Duração** | o teto do vídeo: sem limite, 30, 45, 60 ou 90 s. Deixou de ser um estilo porque qualquer estilo pode ter (ou não) limite |
+| **Legenda** | qual preset de legenda queima no vídeo (veja abaixo). Trocar de estilo traz de volta o preset que combina com ele |
+| **Variar motion** | sorteia outras animações de card, outro ritmo de B-roll e outros whooshes. O corte e os textos não mudam |
 
-| | Padrão | Dinâmico até 45 s |
-|---|---|---|
-| Pausa removida | a partir de 0,18 s (0,05 antes / 0,07 depois) | a partir de 0,12 s (0,04 / 0,05) |
-| Plano mínimo antes de trocar o zoom | 0,9 s | 0,6 s |
-| B-roll | um a cada 4–6 s | um a cada 3–4 s |
-| Entrada / saída do motion graphic | 0,30 s / 0,22 s | 0,20 s / 0,15 s |
-| Duração | sem limite | no máximo 45 s |
+O limite de duração também aperta o ritmo — quanto mais curto, mais rápido o corte:
 
-Se o corte passar de 45 s, o programa encurta nesta ordem: repetição de frase, conectivo, apoio
+| | Sem limite | Até 90/60 s | Até 45/30 s |
+|---|---|---|---|
+| Pausa removida (estilo Legendas) | a partir de 0,16 s | 0,14 s | 0,12 s |
+| Plano mínimo antes de trocar o zoom | 0,8 s | 0,7 s | 0,6 s |
+| B-roll | um a cada 4–6 s | 3,5–5 s | 3–4 s |
+| Entrada / saída do motion graphic | 0,28 / 0,20 s | 0,24 / 0,18 s | 0,20 / 0,15 s |
+| Cards pedidos ao Claude | 1 a cada 3–5 s | 3–4,5 s | 2–4 s |
+
+Se o corte passar do limite, o programa encurta nesta ordem: repetição de frase, conectivo, apoio
 sem função, benefício secundário, B-roll sobrando. **Abertura, argumento principal e CTA nunca
 saem.** Se ainda assim não couber, ele avisa no registro e no relatório em vez de acelerar o
 áudio — aí você tira uma frase na aba *Sequência*.
 
 Pode trocar o estilo depois de analisar: a duração se recalcula na hora, sem chamar o Claude de novo.
 
+## Legenda queimada
+A legenda é parte do estilo, não um detalhe. Três presets:
+
+| Preset | Como fica |
+|---|---|
+| **Palavra-chave em destaque** | blocos de até 5 palavras, caixa alta, corpo 78, e a palavra forte do bloco na cor da marca |
+| **Palavra por palavra** | até 3 palavras por vez, corpo 96, e a palavra que está sendo falada acende na cor da marca, 12% maior |
+| **Bloco limpo** | a legenda discreta de sempre: duas linhas, branca, sem destaque |
+
+A palavra que acende é a mesma que o plano usou para disparar o card (ou, se nenhuma do bloco
+for, a palavra mais longa com conteúdo). É isso que faz legenda e motion graphic parecerem
+uma coisa só. A entrada de cada bloco é animada pelo próprio libass, sem custo de render.
+
+Corrigir o texto de um bloco na aba *Legendas* continua funcionando: o programa redistribui
+os tempos das palavras novas para o destaque não acender na palavra errada.
+
+## Variação: por que dois vídeos não saem iguais
+Cada trabalho guarda uma **semente**. Dela saem a animação de entrada de cada card (máscara,
+pop, slide, giro, desfoque, abertura pelo meio, letra por letra), a inclinação dos carimbos e
+selos, o alinhamento de algumas pílulas, a cadência do B-roll e qual dos três desenhos de
+whoosh toca em cada corte. Duas regras: a animação **nunca repete** a do card anterior, e a
+mesma semente dá sempre o mesmo vídeo — re-renderizar não muda nada. O botão **Variar motion**
+sorteia outra.
+
+## Punch de zoom
+No estilo *Legendas*, um corte que cai em cima de uma palavra forte entra 6% maior e assenta
+em 4 frames. No máximo um a cada 3,5 s, e nunca no estilo *Evento*. Como a janela visível
+nunca passa do tamanho do recorte, o punch não amplia pixel nenhum além do que já seria
+ampliado. O relatório lista onde cada punch caiu.
+
 ## Efeitos sonoros
-Sem música. O programa gera três sons por código, sempre abaixo da narração:
+Sem música. O programa gera os sons por código, sempre abaixo da narração:
 
 | Som | Quando entra | Nível |
 |---|---|---|
-| **whoosh** (0,5 s) | troca de take e troca de B-roll | −22 dB |
-| **tick / impacto grave** | entrada de título, carimbo, selo ou equação (um por bloco) | −24 dB |
+| **whoosh de título** (0,46 s) | entrada de título, carimbo e selo de destaque: o ar sobe e no fim cai um grave curto, junto com o card assentando | −19 dB |
+| **whoosh de corte** (0,5 s) | troca de take e troca de B-roll, em 3 desenhos que a semente alterna | −22 dB |
+| **tick / impacto grave** | cards menores: chips, pílula, selos, equação | −24 dB |
 | **rise** (1,5 s) | 1,5 s antes do CTA | −26 dB |
 
-Cada som cai no frame exato da animação, tem fade de 20 ms nas pontas, e a trilha nunca passa de
-**um som a cada 2 segundos** — quando dois caem perto, fica o mais importante. Os efeitos abaixam
-sozinhos quando a voz entra, e o vídeo termina normalizado em −14 LUFS. O relatório lista cada som
-com o tempo e o motivo.
+Cada som cai no frame exato da animação e tem fade de 20 ms nas pontas. A trilha segue duas
+distâncias: **0,9 s entre dois sons quaisquer** e **2 s entre dois sons do mesmo tipo** — um
+whoosh de corte logo antes de um whoosh de título é justamente o acabamento que se quer, mas
+dois whooshes de corte colados soam repetitivos. Quando dois brigam pelo mesmo instante, fica o
+mais importante. Os efeitos abaixam sozinhos quando a voz entra, e o vídeo termina normalizado
+em −14 LUFS. O relatório lista cada som com o tempo e o motivo.
 
 Para desligar tudo, `SOM_LIGADO = False` em `editor_reels\config.py` (os níveis e a densidade
 também estão lá, no bloco `SOM_*`).

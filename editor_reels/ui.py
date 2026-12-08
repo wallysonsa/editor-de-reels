@@ -217,6 +217,14 @@ class App(tk.Tk):
         s.map("TCheckbutton", background=[("active", BG)])
         s.configure("TEntry", fieldbackground=CARD, foreground=FG, insertcolor=FG, padding=7)
         s.configure("TCombobox", fieldbackground=CARD, background=CARD, foreground=FG, padding=6, arrowcolor=MUTED)
+        # combobox "readonly" (os seletores de duração e de legenda) tem estado
+        # próprio: sem este mapa o campo sai branco no tema escuro
+        s.map("TCombobox", fieldbackground=[("readonly", CARD)], background=[("readonly", CARD)],
+              foreground=[("readonly", FG)], selectbackground=[("readonly", CARD)],
+              selectforeground=[("readonly", FG)], arrowcolor=[("readonly", MUTED)])
+        for opcao, cor in (("background", CARD), ("foreground", FG),
+                           ("selectBackground", SEL), ("selectForeground", FG)):
+            self.option_add(f"*TCombobox*Listbox.{opcao}", cor)
         s.configure("Vertical.TScrollbar", background=CARD, troughcolor=BG, arrowcolor=MUTED)
 
     # ------------------------------------------------------------------ layout
@@ -322,15 +330,41 @@ class App(tk.Tk):
         ttk.Label(p, text="ESTILO DO VÍDEO", style="MutedP.TLabel").pack(anchor="w", pady=(0, 4))
         self.var_est = {}
         for chave, rotulo, ajuda in estilo.OPCOES:
-            v = tk.BooleanVar(value=(chave == "produto"))
+            v = tk.BooleanVar(value=(chave == "legendas"))
             self.var_est[chave] = v
             cb = tk.Checkbutton(p, text=rotulo, variable=v,
                                 command=lambda k=chave: self._estilo_click(k),
                                 bg=PANEL, fg=FG, selectcolor=CARD, activebackground=PANEL,
-                                activeforeground=FG, bd=0, font=("Segoe UI", 10), anchor="w",
-                                highlightthickness=0)
+                                activeforeground=FG, bd=0, font=("Segoe UI", 9), anchor="w",
+                                justify="left", wraplength=SIDE_W - 30, highlightthickness=0)
             cb.pack(fill="x", pady=3)
             Dica(cb, ajuda)
+
+        # Duração: deixou de ser um estilo e virou um controle próprio, porque
+        # qualquer estilo pode ter (ou não ter) limite de tempo.
+        ttk.Label(p, text="DURAÇÃO", style="MutedP.TLabel").pack(anchor="w", pady=(12, 4))
+        self._rot_dur = {rot: v for v, rot in config.DURACOES}
+        self.var_dur = tk.StringVar(value=estilo.nome_duracao(config.DURACAO_PADRAO))
+        cbx = ttk.Combobox(p, textvariable=self.var_dur, state="readonly", width=14,
+                           values=[rot for _v, rot in config.DURACOES])
+        cbx.pack(fill="x")
+        cbx.bind("<<ComboboxSelected>>", lambda _e: self._duracao_click())
+        Dica(cbx, "O limite de tempo do vídeo. Quanto mais curto, mais apertado o ritmo do corte "
+                  "e mais cards por minuto.")
+
+        ttk.Label(p, text="LEGENDA", style="MutedP.TLabel").pack(anchor="w", pady=(12, 4))
+        self._rot_leg = {d["nome"]: k for k, d in config.LEGENDA_PRESETS.items()}
+        self.var_legpre = tk.StringVar(value=config.LEGENDA_PRESETS[config.LEGENDA_PRESET_PADRAO]["nome"])
+        cbl = ttk.Combobox(p, textvariable=self.var_legpre, state="readonly", width=14,
+                           values=[d["nome"] for d in config.LEGENDA_PRESETS.values()])
+        cbl.pack(fill="x")
+        cbl.bind("<<ComboboxSelected>>", lambda _e: self._legenda_preset_click())
+        Dica(cbl, "\n".join(f"{d['nome']}: {d['ajuda']}" for d in config.LEGENDA_PRESETS.values()))
+
+        bvar = ttk.Button(p, text="Variar motion", command=self._variar, style="Ghost.TButton")
+        bvar.pack(fill="x", pady=(10, 0))
+        Dica(bvar, "Sorteia outras animações para os cards, outro ritmo de B-roll e outros "
+                   "whooshes. O corte e os textos não mudam.")
 
         self._risco(p)
         self.var_claude = tk.BooleanVar(value=True)
@@ -838,29 +872,65 @@ class App(tk.Tk):
     def _estilo_sel(self) -> list[str]:
         return [k for k, v in self.var_est.items() if v.get()]
 
+    def _dur_sel(self) -> float | None:
+        return self._rot_dur.get(self.var_dur.get(), config.DURACAO_PADRAO)
+
+    def _leg_sel(self) -> str:
+        return self._rot_leg.get(self.var_legpre.get(), config.LEGENDA_PRESET_PADRAO)
+
     def _estilo_click(self, chave: str):
-        """Produto e Evento se excluem; Dinâmico até 45 s soma com qualquer um dos dois."""
-        if chave in ("produto", "evento"):
-            outro = "evento" if chave == "produto" else "produto"
-            if self.var_est[chave].get():
-                self.var_est[outro].set(False)
-            elif not self.var_est[outro].get():
-                self.var_est[chave].set(True)          # sempre um dos dois marcado
+        """Os dois estilos se excluem: um deles está sempre marcado."""
+        outro = "evento" if chave == "legendas" else "legendas"
+        if self.var_est[chave].get():
+            self.var_est[outro].set(False)
+        elif not self.var_est[outro].get():
+            self.var_est[chave].set(True)
+        # cada estilo tem o preset de legenda que combina com ele; trocar de estilo
+        # traz esse preset de volta, e quem quiser outro troca no seletor.
+        pre = config.ESTILOS[self._estilo_sel()[0]]["legenda"]
+        self.var_legpre.set(config.LEGENDA_PRESETS[pre]["nome"])
+        self._aplicar_estilo()
+
+    def _duracao_click(self):
+        self._aplicar_estilo()
+
+    def _legenda_preset_click(self):
+        self._aplicar_estilo(refazer_legenda=True)
+
+    def _aplicar_estilo(self, refazer_legenda: bool = False):
         sel = self._estilo_sel()
-        est = estilo.resolver(sel)
-        if "evento" in sel:
-            self.log("Evento: o corte aqui ainda é o de produto. O recap completo continua no agente da pasta vigiada.")
+        est = estilo.resolver(sel, self._dur_sel(), (self.job.est.get("semente") if self.job else None),
+                              self._leg_sel())
         if self.job:
-            self.job.set_estilo(sel)
+            self.job.set_estilo(sel, self._dur_sel(), self._leg_sel())
             if self.job.plan:
                 self._rebuild()
+                if refazer_legenda:
+                    self._fill_legendas(force=True)
         self.info["estilo"].config(text=est["nome"])
         self.lbl_st.config(text="Estilo: " + estilo.descricao(est))
 
-    def _estilo_set(self, sel):
+    def _variar(self):
+        """Outra semente: as animações dos cards e o ritmo mudam, o conteúdo não."""
+        if not self.job:
+            self.log("Abra um trabalho primeiro: a variação é guardada com ele.")
+            return
+        self.job.variar()
+        if self.job.plan:
+            self._rebuild()
+        self.lbl_st.config(text="Estilo: " + estilo.descricao(self.job.est))
+
+    def _estilo_set(self, sel, dur_max="manter", legenda=None):
         for k, v in self.var_est.items():
             v.set(k in sel)
-        self.info["estilo"].config(text=estilo.resolver(sel)["nome"])
+        if not self._estilo_sel():
+            self.var_est["legendas"].set(True)
+        if dur_max != "manter":
+            self.var_dur.set(estilo.nome_duracao(dur_max))
+        if legenda in config.LEGENDA_PRESETS:
+            self.var_legpre.set(config.LEGENDA_PRESETS[legenda]["nome"])
+        est = estilo.resolver(self._estilo_sel(), self._dur_sel(), None, self._leg_sel())
+        self.info["estilo"].config(text=est["nome"])
 
     # ------------------------------------------------------------------ legendas
     def _build_legendas(self):
@@ -925,11 +995,12 @@ class App(tk.Tk):
             return
         i = int(iid)
         antes = doc["linhas"][i]["texto"]
-        novo = LegendaDialog(self, antes, doc["linhas"][i]).resultado
+        novo = LegendaDialog(self, antes, doc["linhas"][i], self._leg_sel()).resultado
         if novo is None or novo.strip() == antes.strip():
             return
         doc["linhas"][i]["texto"] = novo.strip()
         doc["linhas"][i]["editado"] = True
+        captions.remapear(doc["linhas"][i], captions.palavras_fortes(self.job.plan))
         captions.save(self.job.dir, doc)
         self.edits += 1
         pares = captions.learn(antes, novo)
@@ -1112,9 +1183,10 @@ class App(tk.Tk):
             tipo = media.guess_type(self.folder)
         except Exception:
             tipo = "produto"
-        sel = [tipo] + (["dinamico"] if self.var_est["dinamico"].get() else [])
-        self._estilo_set(sel)
-        self.log(f"Pasta escolhida: {self.folder} · estilo pré-marcado: {estilo.descricao(estilo.resolver(sel))}")
+        sel = ["evento" if tipo == "evento" else "legendas"]
+        self._estilo_set(sel, legenda=config.ESTILOS[sel[0]]["legenda"])
+        est = estilo.resolver(sel, self._dur_sel(), None, self._leg_sel())
+        self.log(f"Pasta escolhida: {self.folder} · estilo pré-marcado: {estilo.descricao(est)}")
 
     def open_recent(self, idx: int = 0):
         if self.ocupado or not (0 <= idx < len(self.jobs)):
@@ -1129,7 +1201,8 @@ class App(tk.Tk):
             self.folder = job.src
             self.edits = 0
             self.q.put(("done", lambda: self.lbl_job.config(text=job.name)))
-            self.q.put(("done", lambda: self._estilo_set(job.est.get("selecao", ["produto"]))))
+            self.q.put(("done", lambda: self._estilo_set(job.est.get("selecao", ["legendas"]),
+                                                          job.est.get("dur_max"), job.est.get("legenda"))))
             self.q.put(("done", self._fill))
             self.q.put(("done", lambda: self._set_step(2)))
             self.q.put(("done", lambda: self._busy(False, after_render=bool(getattr(job, "out", None)))))
@@ -1145,11 +1218,11 @@ class App(tk.Tk):
         self._set_step(1)
         use_claude = self.var_claude.get()
 
-        sel = self._estilo_sel()
+        sel, dur, leg = self._estilo_sel(), self._dur_sel(), self._leg_sel()
 
         def work():
             self.job = pipeline.Job(self.folder, log=self.log, progress=self.prog)
-            self.job.set_estilo(sel)
+            self.job.set_estilo(sel, dur, leg)
             self.job.scan()
             self.job.analyze()
             self.job.make_plan(use_claude)
@@ -1235,7 +1308,8 @@ class App(tk.Tk):
 
     def _fill_info(self, check: dict | None = None):
         j = self.job
-        self.info["estilo"].config(text=estilo.resolver(j.est.get("selecao"))["nome"])
+        self.info["estilo"].config(
+            text=estilo.resolver(j.est.get("selecao"), j.est.get("dur_max"))["nome"])
         lim = j.est.get("dur_max")
         cor = WARN if (lim and j.tl["total"] > lim) else FG
         self.info["dur"].config(text=f"{j.tl['total']:.1f}s" + (f" / {lim:.0f}s" if lim else ""), fg=cor)
@@ -1282,7 +1356,7 @@ class App(tk.Tk):
                 return
             p = preview.frame_png(img, self.job.dir / "render" / "_preview.png")
             self.q.put(("done", lambda: self._set_img(p, t, c)))
-        self.preview.request(base, self.job.tl["cards"], self.job.plan["paleta"], t, PREV_W, done)
+        self.preview.request(base, self.job.tl["cards"], self.job.plan["paleta"], t, PREV_W, done, self.job.est)
 
     def _set_img(self, path, t, c):
         self._img = tk.PhotoImage(file=path)
@@ -1635,7 +1709,7 @@ class CardDialog(tk.Toplevel):
 class LegendaDialog(tk.Toplevel):
     """Corrige o texto de um bloco de legenda."""
 
-    def __init__(self, master: App, texto: str, linha: dict):
+    def __init__(self, master: App, texto: str, linha: dict, preset: str | None = None):
         super().__init__(master)
         self.title("Corrigir legenda")
         self.configure(bg=PANEL, padx=18, pady=18)
@@ -1649,8 +1723,9 @@ class LegendaDialog(tk.Toplevel):
         self.txt.insert("1.0", texto)
         self.txt.pack(fill="both", expand=True, pady=(6, 4))
         self.txt.focus_set()
-        tk.Label(self, text=f"até {config.LEGENDA_MAX_CHARS} caracteres por linha, "
-                            f"{config.LEGENDA_MAX_LINHAS} linhas", bg=PANEL, fg=MUTED,
+        pres = config.legenda_preset(preset)
+        tk.Label(self, text=f"até {pres['max_chars']} caracteres por linha, "
+                            f"{pres['max_linhas']} linhas", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 8)).pack(anchor="w")
         b = ttk.Frame(self, style="Panel.TFrame")
         b.pack(fill="x", pady=(14, 0))

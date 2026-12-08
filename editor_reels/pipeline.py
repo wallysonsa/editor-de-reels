@@ -82,11 +82,26 @@ class Job:
         j.est = estilo.load(j.dir) or j.est
         return j
 
-    def set_estilo(self, selecao) -> dict:
-        """Guarda o estilo escolhido nos botões (Produto / Evento / Dinâmico até 45 s)."""
-        self.est = estilo.resolver(selecao)
+    def set_estilo(self, selecao, dur_max: float | None = "manter",
+                   legenda: str | None = "manter") -> dict:
+        """Guarda o estilo escolhido: botões, limite de duração e preset de legenda.
+
+        `dur_max` e `legenda` aceitam a palavra "manter" para não mexer no que já
+        está salvo — assim trocar só o estilo não apaga a duração escolhida.
+        """
+        dur = self.est.get("dur_max") if dur_max == "manter" else dur_max
+        leg = self.est.get("legenda") if legenda == "manter" else legenda
+        self.est = estilo.resolver(selecao, dur, self.est.get("semente"), leg)
         estilo.save(self.dir, self.est)
         self.log("Estilo: " + estilo.descricao(self.est))
+        return self.est
+
+    def variar(self) -> dict:
+        """Outra semente: trocam as animações dos cards, a cadência do B-roll e os whooshes."""
+        self.est = estilo.variar(self.est)
+        estilo.save(self.dir, self.est)
+        self.log(f"Variação nova (semente {self.est['semente']}): "
+                 "outras animações de card, outro ritmo de B-roll e outros whooshes.")
         return self.est
 
     def scan(self) -> list[media.Clip]:
@@ -201,9 +216,14 @@ class Job:
                 "estilo": self.tl.get("estilo"), "motion": motion.stat().st_mtime_ns}
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
+    def legenda_preset(self) -> dict:
+        """Parâmetros da legenda deste trabalho (o preset vem do estilo)."""
+        return config.legenda_preset(self.est.get("legenda"))
+
     def captions(self, force: bool = False) -> dict:
         """Legendas do trabalho (criadas da linha do tempo, editáveis na aba Legendas)."""
-        return captions.for_job(self.dir, self.tl, force=force)
+        return captions.for_job(self.dir, self.tl, force=force, pres=self.legenda_preset(),
+                                fortes=captions.palavras_fortes(self.plan))
 
     def render(self, out_file: Path | None = None) -> Path:
         work = self.dir / "render"
@@ -238,9 +258,12 @@ class Job:
             else:
                 pasta = work / "legenda"          # só o .ass e a fonte: o libass lê a pasta inteira
                 pasta.mkdir(exist_ok=True)
-                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass")
-                self.log(f"Legenda: {len(doc['linhas'])} blocos em Montserrat Bold.")
-        sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log)
+                pres = self.legenda_preset()
+                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass", pres,
+                                         (self.plan.get("paleta") or {}).get("primaria"))
+                self.log(f"Legenda: {len(doc['linhas'])} blocos · {pres['nome'].lower()}.")
+        sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log,
+                                     self.est.get("semente"))
         out = out_file or (self.dir / f"{safe_name(self.name)} - Reels FINAL.mp4")
         render.compose(base, ov, out, self.progress, ass=ass, sfx=sfx)
         self.out = out
@@ -319,7 +342,7 @@ class Job:
         p = self.plan
         L = [f"# {self.name} — relatório de edição", "",
              f"**Vídeo:** {self.out.name} — {check['resolucao']}, {check['fps']:.0f} fps, {check['duracao']:.1f}s",
-             f"**Estilo:** {estilo.descricao(self.est)}",
+             f"**Estilo:** {estilo.descricao(self.est)} (semente {self.est.get('semente')})",
              f"**Plano criativo:** {p['_origem']['fonte']} ({p['_origem'].get('tokens', 0):,} tokens)".replace(",", "."),
              f"**Paleta:** {p['paleta']['primaria']} / {p['paleta']['secundaria']}", "",
              "## Sequência"]
@@ -338,7 +361,10 @@ class Job:
             txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), c.get("destaque"),
                                         *c.get("itens", [])] if x)
             L.append(f"- {c['t0']:.1f}s [{c['tipo']}] {txt}")
-        if self.cortes_tempo:
+        punches = [n for n in self.tl["notes"] if n.startswith("Punch de zoom")]
+        if punches:
+            L += ["", "## Punch de zoom"] + [f"- {n[len('Punch de zoom em '):]}" for n in punches]
+        if self.cortes_tempo and self.est.get("dur_max"):
             L += ["", f"## Cortado para caber em {self.est['dur_max']:.0f} s"]
             L += [f"- {c['frase']} ({c['motivo']}) → {c['total']:.1f}s" for c in self.cortes_tempo]
         if self.sons:

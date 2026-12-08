@@ -10,6 +10,7 @@
 html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hidden;font-family:M,sans-serif;color:#fff}
 .card{position:absolute;left:0;width:1080px;display:flex;flex-direction:column;align-items:center;gap:18px;opacity:0;will-change:transform,opacity}
 .part{position:relative;will-change:transform,opacity}
+.ch{display:inline-block;white-space:pre;will-change:transform,opacity}
 
 /* ---- superfícies: gradiente de profundidade, grão fino e brilho de borda ---- */
 .pill,.stamp,.badge,.eqc,.chip,.seal{position:relative;overflow:hidden;isolation:isolate}
@@ -33,7 +34,7 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
   text-shadow:0 6px 26px rgba(0,0,0,.48),0 2px 6px rgba(0,0,0,.38);letter-spacing:-.025em}
 .title .hl{color:var(--p);-webkit-text-stroke:0}
 .stamp{display:inline-block;padding:14px 34px;background:#fff;color:#111;font-weight:900;font-style:italic;font-size:86px;text-transform:uppercase;white-space:nowrap;
-  border-radius:16px;transform:rotate(-3deg);box-shadow:0 10px 30px rgba(0,0,0,.35);letter-spacing:-.02em}
+  border-radius:16px;transform:rotate(var(--rot,-3deg));box-shadow:0 10px 30px rgba(0,0,0,.35);letter-spacing:-.02em}
 .stamp .hl{background:linear-gradient(135deg,var(--p),var(--s));color:#fff;padding:0 18px;border-radius:10px;margin-left:10px;display:inline-block}
 .eq{display:flex;align-items:center;gap:26px}
 .eqc{min-width:300px;padding:24px 34px;border-radius:26px;background:var(--dark);text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
@@ -43,13 +44,13 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
 .plus{width:76px;height:76px;border-radius:50%;background:#fff;color:#111;font-weight:900;font-size:60px;display:flex;align-items:center;justify-content:center}
 .seals{display:flex;gap:30px;justify-content:center}
 .seal{width:236px;height:236px;border-radius:50%;background:var(--dark);border:7px solid var(--p);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
-  box-shadow:0 10px 30px rgba(0,0,0,.35);transform:rotate(-6deg)}
+  box-shadow:0 10px 30px rgba(0,0,0,.35);transform:rotate(calc(var(--rot,-3deg) * 2))}
 .seal small{font-weight:800;font-size:28px;letter-spacing:.12em;color:var(--p)}
 .seal b{font-weight:900;font-size:40px;line-height:1.05;padding:0 14px}
 .chips{display:flex;flex-direction:column;align-items:center;gap:14px}
 .chip{background:#fff;color:#111;font-weight:800;font-size:40px;padding:12px 30px;border-radius:16px;white-space:nowrap;display:flex;align-items:center;gap:14px;box-shadow:0 8px 22px rgba(0,0,0,.25)}
 .chip svg{flex:none}
-.badge{display:inline-flex;align-items:center;gap:16px;padding:20px 38px;border-radius:18px;transform:rotate(-5deg);font-weight:900;font-style:italic;font-size:62px;text-transform:uppercase;white-space:nowrap;
+.badge{display:inline-flex;align-items:center;gap:16px;padding:20px 38px;border-radius:18px;transform:rotate(calc(var(--rot,-3deg) * 1.6));font-weight:900;font-style:italic;font-size:62px;text-transform:uppercase;white-space:nowrap;
   background:linear-gradient(135deg,var(--p),var(--s));box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .gift{display:inline-block}
 
@@ -77,6 +78,48 @@ function splitNum(s){const m=String(s).match(/^([+\-]?\d+[ºª%]?|[+\-]?\S+)\s*(
 let CARDS=[],IN=0.30,OUT=0.22;
 const WIPE=0.30, SHEEN=0.55, NUM=0.50;      // durações fixas do acabamento
 
+/* ---- sorteio estável ----------------------------------------------------
+Toda a variação deste arquivo sai de UMA semente, que vem do estilo do
+trabalho. Mesma semente, mesmo vídeo (re-renderizar não muda nada); semente
+nova, outras animações. É isso que impede que todos os vídeos fiquem iguais. */
+function rng(semente){let a=(semente>>>0)||1;return function(){a|=0;a=a+0x6D2B79F5|0;
+  let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+
+// animações de entrada que combinam com cada tipo de card
+const ANIMS=['mask','pop','slide','slideR','gira','blur','split','letras'];
+const ANIM_TIPO={
+  titulo:['mask','pop','slide','letras','blur','split'],
+  pilula:['mask','pop','slide','slideR','blur'],
+  carimbo:['gira','pop','mask','letras','split'],
+  equacao:['pop','mask','slide','split'],
+  selos:['gira','pop','mask','blur'],
+  chips:['slide','pop','mask','split'],
+  destaque:['gira','pop','slideR','mask'],
+  cta:['pop','mask','slide','split'],
+};
+// cards que podem sair do centro sem quebrar o layout
+const ALINHAVEIS=new Set(['pilula','carimbo','destaque']);
+
+// letra por letra: embrulha cada caractere num span, preservando a estrutura
+// (o <span class=hl> do destaque e os SVG continuam de pé)
+function emLetras(box){
+  const spans=[];
+  (function walk(no){
+    [...no.childNodes].forEach(c=>{
+      if(c.nodeType===3){
+        const frag=document.createDocumentFragment();
+        [...c.textContent].forEach(ch=>{
+          // o espaco tambem vira span: dentro de um inline-flex (a pilula) um no de
+          // texto com so um espaco e descartado, e as palavras grudavam
+          const sp=document.createElement('span');sp.className='ch';sp.textContent=ch;
+          frag.appendChild(sp);if(ch!==' ')spans.push(sp);});
+        c.replaceWith(frag);
+      }else if(c.nodeType===1&&c.tagName!=='svg'){walk(c);}
+    });
+  })(box);
+  return spans;
+}
+
 // números que contam: guarda prefixo, valor e sufixo do primeiro número do texto
 function numAlvo(el){
   if(!el||el.children.length) return null;          // só em elemento de texto puro
@@ -93,6 +136,17 @@ function build(data){
   IN=(data.estilo&&data.estilo.card_in)||0.30; OUT=(data.estilo&&data.estilo.card_out)||0.22;
   const root=document.getElementById('root');root.innerHTML='';
   const ordenados=[...data.cards].sort((a,b)=>a.t0-b.t0);
+  // Pré-passada na ordem do vídeo: cada card ganha animação, inclinação e
+  // alinhamento. A animação nunca repete a do card anterior.
+  const rnd=rng((data.estilo&&data.estilo.semente)||1);
+  let antAnim=null;
+  for(const c of ordenados){
+    const ops=(ANIM_TIPO[c.tipo]||ANIMS).filter(a=>a!==antAnim);
+    c._anim=c.anim||ops[Math.floor(rnd()*ops.length)]||'mask';
+    antAnim=c._anim;
+    c._rot=(-1.6-rnd()*3.0).toFixed(2)+'deg';
+    c._align=(ALINHAVEIS.has(c.tipo)&&rnd()<0.38)?(rnd()<0.5?'left':'right'):'center';
+  }
   CARDS=data.cards.map((c,ci)=>{
     const el=document.createElement('div');el.className='card';
     let h='';const parts=[];
@@ -123,28 +177,38 @@ function build(data){
     if(c.cor&&c.cor.primaria){el.style.setProperty('--p',c.cor.primaria);
       el.style.setProperty('--s',c.cor.secundaria||c.cor.primaria);}
     el.innerHTML=h;root.appendChild(el);
+    el.style.setProperty('--rot',c._rot||'-3deg');
+    if(c._align==='left'){el.style.alignItems='flex-start';el.style.paddingLeft='64px';}
+    else if(c._align==='right'){el.style.alignItems='flex-end';el.style.paddingRight='64px';}
     // posição: faixa superior (y = topo) ou inferior (y = base)
     if(c.area.anchor==='bottom'){el.style.bottom=(1920-c.area.y)+'px';}else{el.style.top=c.area.y+'px';}
     // encaixe na largura: reduz a escala se passar de 980 px
-    const w=Math.max(...[...el.querySelectorAll('.part')].map(p=>p.firstElementChild.getBoundingClientRect().width), ...[...el.querySelectorAll('.eq,.seals')].map(p=>p.scrollWidth));
+    const w=Math.max(...[...el.querySelectorAll('.part')].map(p=>Math.max(p.firstElementChild.getBoundingClientRect().width,p.firstElementChild.scrollWidth)), ...[...el.querySelectorAll('.eq,.seals')].map(p=>p.scrollWidth));
     const sc=Math.min(1,980/Math.max(w,1));
     const hgt=el.getBoundingClientRect().height;
     const sc2=c.area.maxh?Math.min(sc,c.area.maxh/Math.max(hgt,1)):sc;
     const ps=[...el.querySelectorAll('.part')].map((p,k)=>({
       el:p, box:p.firstElementChild, bar:p.querySelector('.wbar'),
-      t:parts[+p.dataset.i], sobe:18+8*k, num:numAlvo(p.querySelector('.eqc b')||p.querySelector('.seal b'))
+      t:parts[+p.dataset.i], sobe:18+8*k, num:numAlvo(p.querySelector('.eqc b')||p.querySelector('.seal b')),
+      chars:(c._anim==='letras')?emLetras(p.firstElementChild):null
     }));
     // wipe entre blocos: no instante em que a primeira peça entra, e só quando o
     // card anterior saiu há menos de 0,5 s (senão a faixa passaria sobre nada)
     const t1a=Math.min(...ps.map(p=>p.t), c.t0);
     const i0=ordenados.indexOf(c), ant=i0>0?ordenados[i0-1]:null;
     const wipe=!!(ant&&t1a-ant.t1<0.5);
-    return {c,el,parts:ps,scale:Math.max(.55,sc2),wipe,tw:t1a};
+    return {c,el,parts:ps,scale:Math.max(.55,sc2),wipe,tw:t1a,anim:c._anim||'mask'};
   });
 }
 
 const outCubic=x=>1-Math.pow(1-x,3);
 const clamp=x=>Math.max(0,Math.min(1,x));
+// pop: entra bem pequeno, passa de 1,06 e assenta em 1,00
+function pop(x){
+  if(x<=0)return .62; if(x>=1)return 1;
+  const q=0.66;
+  return x<q ? .62+(1.06-.62)*outCubic(x/q) : 1.06+(1-1.06)*outCubic((x-q)/(1-q));
+}
 // duas etapas: passa de 1,03 e assenta em 1,00
 function assenta(x){
   if(x<=0)return .965; if(x>=1)return 1;
@@ -165,18 +229,52 @@ function render(t){
     el.style.transformOrigin=c.area.anchor==='bottom'?'50% 100%':'50% 0%';
     for(const p of k.parts){
       const x=clamp((t-p.t)/IN);
-      // revelação por máscara (wipe) + assentamento de escala
       const m=outCubic(clamp((t-p.t)/WIPE));
-      p.box.style.clipPath=m>=1?'none':`inset(-14% ${(1-m)*100}% -14% 0)`;
-      p.el.style.opacity=x>0?1:0;
-      p.el.style.transform=`translateY(${(1-outCubic(x))*p.sobe}px) scale(${assenta(x)})`;
-      // barra da cor da marca acompanhando a borda da máscara
-      if(p.bar){const vb=m>0&&m<1; p.bar.style.opacity=vb?(0.9*(1-Math.pow(m,3))):0;
+      const sobe=(1-outCubic(x))*p.sobe;
+      let clip='none', tr='', op=(x>0?1:0), fil='none', barra=false;
+      switch(k.anim){
+        case 'pop':                       // salta de pequeno e assenta
+          tr=`translateY(${(sobe*0.4).toFixed(2)}px) scale(${pop(x)})`;
+          op=clamp(x*2.4); break;
+        case 'slide':                     // entra pela esquerda
+          tr=`translateX(${(-110*(1-outCubic(x))).toFixed(2)}px) scale(${assenta(x)})`;
+          op=clamp(x*1.8); break;
+        case 'slideR':                    // entra pela direita
+          tr=`translateX(${(110*(1-outCubic(x))).toFixed(2)}px) scale(${assenta(x)})`;
+          op=clamp(x*1.8); break;
+        case 'gira':                      // carimbo caindo torto e firmando
+          tr=`translateY(${(sobe*0.5).toFixed(2)}px) rotate(${(-11*(1-outCubic(x))).toFixed(2)}deg) scale(${pop(x)})`;
+          op=clamp(x*2.4); break;
+        case 'blur':                      // vem de fora de foco
+          tr=`translateY(${(sobe*0.3).toFixed(2)}px) scale(${(1.07-0.07*outCubic(x)).toFixed(4)})`;
+          fil=x>=1?'none':`blur(${((1-outCubic(x))*16).toFixed(2)}px)`;
+          op=clamp(x*1.6); break;
+        case 'split':                     // abre do meio para os lados
+          clip=m>=1?'none':`inset(-14% ${((1-m)*50).toFixed(2)}% -14% ${((1-m)*50).toFixed(2)}%)`;
+          tr=`translateY(${(sobe*0.3).toFixed(2)}px) scale(${assenta(x)})`; break;
+        case 'letras':                    // letra por letra
+          tr=`translateY(${(sobe*0.3).toFixed(2)}px) scale(${assenta(x)})`;
+          if(p.chars){const n=p.chars.length;
+            p.chars.forEach((sp,ci)=>{
+              const xi=clamp((t-p.t-ci*0.026)/0.20);
+              sp.style.opacity=xi;
+              sp.style.transform=`translateY(${((1-outCubic(xi))*26).toFixed(2)}px)`;});}
+          break;
+        default:                          // máscara na cor da marca (o padrão aprovado)
+          clip=m>=1?'none':`inset(-14% ${((1-m)*100).toFixed(2)}% -14% 0)`;
+          tr=`translateY(${sobe.toFixed(2)}px) scale(${assenta(x)})`; barra=true;
+      }
+      p.box.style.clipPath=clip;
+      p.box.style.filter=fil;
+      p.el.style.opacity=op;
+      p.el.style.transform=tr;
+      // barra da cor da marca acompanhando a borda da máscara (só na animação de máscara)
+      if(p.bar){const vb=barra&&m>0&&m<1; p.bar.style.opacity=vb?(0.9*(1-Math.pow(m,3))):0;
         p.bar.style.left=`calc(${(m*100).toFixed(2)}% - 6px)`;}
-      // brilho de borda: passa uma vez, logo depois da máscara
+      // brilho de borda: passa uma vez, logo depois da entrada
       const sh=clamp((t-p.t-WIPE*0.6)/SHEEN);
       p.el.style.setProperty('--sheen',(-1.4+2.8*sh).toFixed(3));
-      p.el.style.setProperty('--sheenop',(sh>0&&sh<1)?1:0);
+      p.el.style.setProperty('--sheenop',(sh>0&&sh<1&&k.anim!=='blur')?1:0);
       // número contando até o valor
       if(p.num){const n=clamp((t-p.t)/NUM);
         p.num.el.textContent=p.num.pre+Math.round(p.num.to*outCubic(n))+p.num.suf;}
@@ -200,6 +298,15 @@ function render(t){
   }else{wp.style.opacity=0;}
   return any;
 }
+/* As medidas de largura (o encaixe em 980 px) só valem com a fonte certa já
+   carregada. O @font-face carrega sob demanda, então quem renderiza espera por
+   esta promessa ANTES de chamar build(); sem isso o título era medido em
+   sans-serif, saía estreito, e depois estourava a tela com a Montserrat. */
+window.fontesProntas=function(){
+  const faces=['600 34px M','800 34px M','800 40px M','900 86px M','900 118px M',
+               'italic 800 62px M','italic 900 118px M'];
+  return Promise.all(faces.map(f=>document.fonts.load(f))).then(()=>document.fonts.ready);
+};
 window.build=build;window.render=render;
 </script>
 </body></html>
