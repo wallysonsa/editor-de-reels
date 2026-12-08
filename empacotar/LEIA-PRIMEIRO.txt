@@ -38,8 +38,10 @@ A CONTA DO CLAUDE E SUA
 Na primeira vez: abra o programa, clique na engrenagem (canto de cima, a
 direita) e em "Minha conta...". Tres opcoes:
 
-  Minha assinatura Claude   precisa do app do Claude nesta maquina
-                            (claude.ai/download) e um login, uma vez so
+  Minha assinatura Claude   clique em "Entrar na minha conta Claude". Se o
+                            Claude Code nao estiver aqui, o programa instala
+                            e ja abre o login. O app do Claude nao serve: e
+                            outro programa, e o editor precisa do Claude Code
   Chave da API              sua chave, guardada criptografada pelo Windows
   Offline                   o plano sai de regras locais, sem gastar nada
 
