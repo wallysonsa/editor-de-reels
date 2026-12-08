@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.1",
+  "codigo": "1.0.2",
   "runtime_minimo": "1.0.0",
-  "notas": "Os vídeos de apoio agora entram por cima da fala: a imagem troca e a voz continua, então o apoio aparece mesmo num Reels falado do começo ao fim. E o botão \"Checar atualizações\" agora instala e reabre o programa sozinho."
+  "notas": "Janela reorganizada: a lateral ficou só com o caminho e o estilo, os números do vídeo viraram uma faixa no topo, e agora há um único botão de ação no canto de baixo, que muda de nome conforme o passo. Sem trabalho aberto, a tela mostra por onde começar e os trabalhos recentes."
 }
