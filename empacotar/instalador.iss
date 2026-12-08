@@ -1,4 +1,4 @@
-; Instalador do Editor de Reels (Inno Setup 6).
+﻿; Instalador do Editor de Reels (Inno Setup 6).
 ;
 ; Gera um único EditorDeReels-Setup-<versao>.exe com tudo dentro: Python, bibliotecas,
 ; ffmpeg, Chromium e os modelos do Whisper. Quem recebe dá dois cliques e usa — não
@@ -31,6 +31,10 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#Nome} {#Versao}
+; o EULA aparece como passo do assistente; os avisos de terceiros vao instalados
+LicenseFile=..\EULA.txt
+AppPublisher=[NOME OU RAZAO SOCIAL]
+AppCopyright=Copyright (c) 2026 [NOME OU RAZAO SOCIAL]
 ; o pacote é grande: avisa o espaço necessário antes de começar
 DirExistsWarning=no
 
@@ -42,6 +46,10 @@ Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; GroupDesc
 
 [Files]
 Source: "dist\EditorDeReels\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; licenca e avisos ficam legiveis na pasta do programa, nao so no assistente
+Source: "..\EULA.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\LICENCA.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\AVISOS-DE-TERCEIROS.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#Nome}"; Filename: "{app}\{#Exe}"

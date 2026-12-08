@@ -86,6 +86,19 @@ falta um instalador mais novo.
 
 Como publicar uma atualização: **[ATUALIZAR.md](ATUALIZAR.md)**.
 
+## Licença
+
+O Editor de Reels é software proprietário: este repositório é público para ser lido e
+auditado, não para ser redistribuído. Os termos estão em **[LICENCA.md](LICENCA.md)**, e
+o contrato de quem instala o programa em **[EULA.txt](EULA.txt)** — o instalador o mostra
+antes de copiar arquivo algum.
+
+O programa embute software de terceiros (Python, FFmpeg, Chromium, o modelo Whisper, a
+fonte Montserrat e as bibliotecas de `requisitos.txt`), cada um sob a sua própria
+licença, que prevalece sobre a nossa quanto àquele componente. A lista completa está em
+**[AVISOS-DE-TERCEIROS.md](AVISOS-DE-TERCEIROS.md)** — inclusive uma pendência aberta: a
+build do FFmpeg que vai embutida hoje é GPL.
+
 ## O que o programa aprende
 
 Corrigindo uma legenda ou o texto de um card, o programa guarda o par e aplica sozinho

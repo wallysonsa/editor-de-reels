@@ -1,0 +1,148 @@
+CONTRATO DE LICENCA DE USO - EDITOR DE REELS
+
+Versao 1.0 - 7 de dezembro de 2026
+
+Leia antes de instalar. Ao instalar ou usar o Editor de Reels ("o programa"), voce
+concorda com este contrato. Se nao concordar, nao instale e apague o instalador.
+
+Licenciante: [NOME OU RAZAO SOCIAL], [CNPJ ou CPF] ("nos").
+Licenciado: a pessoa fisica ou juridica que instala o programa ("voce").
+
+
+1. O QUE VOCE RECEBE
+
+1.1. Concedemos a voce uma licenca nao exclusiva, nao transferivel e revogavel para
+     instalar e usar o programa, em sua forma executavel, de acordo com o plano que
+     voce contratou.
+
+1.2. Salvo acordo escrito em outro sentido, a licenca vale para uso por uma pessoa,
+     em ate duas maquinas de sua propriedade ou uso pessoal, desde que nao em uso
+     simultaneo.
+
+1.3. Voce pode usar o programa para trabalho remunerado, seu ou de clientes seus. Os
+     videos que voce produzir sao seus: nao reivindicamos direito algum sobre eles.
+
+1.4. A licenca cobre tambem as atualizacoes de codigo que o programa baixar, sob os
+     mesmos termos.
+
+
+2. O QUE VOCE NAO PODE FAZER
+
+2.1. Copiar, distribuir, revender, sublicenciar, alugar, emprestar ou disponibilizar o
+     programa ou o instalador a terceiros.
+
+2.2. Fazer engenharia reversa, descompilar ou desmontar o programa, exceto no limite em
+     que a lei autorizar expressamente e mediante aviso previo a nos.
+
+2.3. Remover, ocultar ou alterar avisos de autoria, de licenca ou de versao.
+
+2.4. Burlar, desativar ou alterar qualquer verificacao de licenca.
+
+2.5. Usar o programa para produzir conteudo ilicito, enganoso ou que viole direito de
+     terceiro, inclusive direito autoral de musica, imagem ou marca.
+
+As restricoes dos itens 2.1 e 2.2 nao se aplicam aos componentes de terceiros embutidos
+no programa, cujas proprias licencas prevalecem (ver item 8).
+
+
+3. A SUA CONTA DO CLAUDE
+
+3.1. O plano criativo de cada video e gerado pela sua propria conta da Anthropic -
+     assinatura Claude ou chave de API - configurada por voce no programa. Nao
+     fornecemos, revendemos nem intermediamos acesso a Anthropic.
+
+3.2. Os custos, limites de uso e termos dessa conta sao entre voce e a Anthropic. Voce
+     e responsavel por usar a sua conta conforme os termos dela.
+
+3.3. O programa funciona sem conta alguma, no modo Offline, com planejamento por regras
+     locais. Nenhuma funcao essencial de edicao, corte, legenda ou render depende da
+     Anthropic.
+
+3.4. Se a Anthropic alterar, limitar ou encerrar o acesso pelo caminho que o programa
+     usa, isso nao e defeito do programa e nao gera direito a reembolso alem do que a
+     lei assegurar.
+
+
+4. SEUS ARQUIVOS E SEUS DADOS
+
+4.1. O programa roda na sua maquina. Seus videos brutos, o render final e a memoria de
+     correcoes ficam apenas nela. Nao temos acesso a eles e nao recebemos copia.
+
+4.2. Quando voce usa o plano criativo, saem da sua maquina para a SUA conta da
+     Anthropic, e somente para ela: (a) a transcricao da fala do video e (b) um mosaico
+     de quadros em baixa resolucao. Nenhum arquivo de video e enviado.
+
+4.3. Sua chave de API, se usada, e guardada criptografada nesta maquina pela DPAPI do
+     Windows e nunca e transmitida a nos.
+
+4.4. O programa consulta o repositorio de atualizacoes para verificar se ha versao nova.
+     Essa consulta nao carrega dado pessoal seu nem conteudo dos seus videos.
+
+
+5. ATUALIZACOES
+
+Atualizacoes de codigo sao oferecidas quando existirem, a nosso criterio, e podem
+incluir correcoes, mudancas de comportamento ou remocao de funcao que deixou de ser
+viavel. Nao prometemos prazo, frequencia nem manutencao perpetua de qualquer funcao.
+
+
+6. GARANTIA
+
+6.1. O programa e licenciado "no estado em que se encontra". Nao garantimos que ele
+     funcione sem erro, que o resultado de uma edicao automatica atenda a um padrao
+     estetico especifico, nem que seja compativel com toda maquina, versao de Windows
+     ou formato de arquivo.
+
+6.2. Voce e responsavel por manter copia dos seus arquivos originais. O programa escreve
+     o resultado em pasta propria e nao altera os brutos, mas backup e seu.
+
+6.3. Nada neste contrato afasta os direitos que o Codigo de Defesa do Consumidor
+     assegura a voce, quando aplicavel, inclusive quanto a vicio do produto e prazo de
+     arrependimento em compra a distancia. As limitacoes deste item e do item 7 valem
+     no limite maximo permitido pela lei.
+
+
+7. LIMITE DE RESPONSABILIDADE
+
+Na maxima extensao permitida pela lei, nao respondemos por lucro cessante, perda de
+dado, perda de prazo de cliente, dano a imagem ou dano indireto decorrente do uso ou da
+impossibilidade de uso do programa. Nossa responsabilidade total, por qualquer causa,
+fica limitada ao valor que voce efetivamente pagou pela licenca nos 12 meses
+anteriores ao fato.
+
+
+8. COMPONENTES DE TERCEIROS
+
+O programa embute software de terceiros - entre eles Python, FFmpeg, Chromium, o modelo
+Whisper e a fonte Montserrat - cada um sob a sua propria licenca. Essas licencas
+prevalecem sobre este contrato quanto aos respectivos componentes e podem conceder a
+voce direitos adicionais, inclusive de copia e redistribuicao daquele componente. A
+lista completa, com licencas e origem, acompanha o programa no arquivo
+AVISOS-DE-TERCEIROS.md e esta em https://github.com/wallysonsa/editor-de-reels.
+
+
+9. VIGENCIA E ENCERRAMENTO
+
+9.1. A licenca vale enquanto voce cumprir este contrato e, no caso de assinatura,
+     enquanto estiver em dia.
+
+9.2. Em caso de descumprimento dos itens 2.1 a 2.4, a licenca termina de imediato e
+     voce deve desinstalar o programa.
+
+9.3. Voce pode encerrar quando quiser, desinstalando. Seus dados locais, em
+     %LOCALAPPDATA%\EditorDeReels, nao sao apagados pela desinstalacao; apague-os se
+     quiser.
+
+
+10. GERAL
+
+10.1. Este contrato e regido pela lei brasileira. Fica eleito o foro da comarca de
+      [COMARCA], salvo, no caso de consumidor, o foro do domicilio deste.
+
+10.2. Podemos alterar este contrato para versoes futuras do programa. A versao vigente
+      para voce e a que acompanhou a versao instalada; continuar usando apos uma
+      atualizacao que traga contrato novo significa aceitar o novo.
+
+10.3. Se alguma clausula for considerada invalida, as demais continuam valendo.
+
+10.4. Contato: [E-MAIL DE CONTATO].
