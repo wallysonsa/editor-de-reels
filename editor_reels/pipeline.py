@@ -166,6 +166,15 @@ class Job:
         self.tl, self.cortes_tempo = timeline.ajustar_duracao(self.an, self.plan, self.clips_info,
                                                               self.est, self.log)
         media.save_json(self.tl, self.dir / "timeline.json")
+        trechos = sum(len(it.get("intervals") or []) for it in self.tl["items"])
+        if not trechos:
+            # Sem isto o render montava "concat=n=0" e o ffmpeg respondia "Value 0.000000
+            # for parameter 'n' out of range" — um erro que não dizia nada a quem usa.
+            raise RuntimeError(
+                "A sequência está sem nenhuma frase, então não há o que montar.\n\n"
+                "Na aba Sequência, marque ao menos uma frase com a barra de espaço (ou "
+                "clique duplo). Se a lista estiver vazia ou quase vazia, a transcrição "
+                "pegou pouca fala: confira se os takes têm áudio e rode Analisar de novo.")
         for n in self.tl["notes"]:
             self.log("· " + n)
         self.log(f"Duração prevista: {self.tl['total']:.1f}s · {len(self.tl['cards'])} cards")

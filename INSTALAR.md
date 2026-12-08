@@ -35,11 +35,17 @@ Cada instalação usa a conta de quem está nela. Na lateral do programa, clique
 
 ### Opção A — a sua assinatura Claude (recomendado)
 
-1. Tenha o Claude nesta máquina: [claude.ai/download](https://claude.ai/download). Serve o
-   app ou o Claude Code — os dois trazem o CLI que o editor usa.
-2. No editor: **Minha conta… → Entrar na minha conta Claude**. Abre o login oficial da
-   Anthropic no seu navegador; entre com a sua conta (Pro ou Max).
+1. No editor: **Minha conta… → Entrar na minha conta Claude**. Se o Claude Code não
+   estiver nesta máquina, ele pergunta e instala para você (instalador oficial da
+   Anthropic, alguns minutos numa janela própria).
+2. Em seguida abre o login oficial da Anthropic no seu navegador; entre com a sua
+   conta (Pro ou Max).
 3. Volte ao editor. Ele confere sozinho e mostra **Conectada**.
+
+> **O app do Claude não é o Claude Code.** São programas diferentes: o editor precisa do
+> Claude Code, que é o que entende `claude auth login`. Instalar só o app deixa o editor
+> dizendo que não achou nada. Para instalar à mão, no cmd:
+> `curl -fsSL https://claude.ai/install.cmd -o install.cmd && install.cmd`
 
 > **Estar logado no app do Claude não basta.** O app guarda a conta dele num lugar que um
 > programa de fora não consegue ler, então o passo 2 é um login separado, uma vez só por

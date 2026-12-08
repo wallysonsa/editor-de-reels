@@ -1476,8 +1476,9 @@ class ContaDialog(tk.Toplevel):
         def trabalho():
             cands = config.claude_candidatos()
             if not cands:
-                res = (False, "O Claude Code não está nesta máquina. Instale em "
-                              f"{conta.URL_CLAUDE_CODE} para usar a sua assinatura.")
+                res = (False, "O Claude Code não está nesta máquina. Ele é um programa "
+                              "à parte do app do Claude. Clique em Entrar na minha conta "
+                              "Claude que eu instalo para você.")
             else:
                 logado = any(conta.cli_logado(e) is True for e in cands)
                 res = ((True, "Conectada. O programa vai usar a sua assinatura.") if logado
@@ -1496,9 +1497,52 @@ class ContaDialog(tk.Toplevel):
     def _entrar(self):
         try:
             conta.entrar()
+        except conta.FaltaClaudeCode as e:
+            if messagebox.askyesno(
+                    "Minha assinatura",
+                    f"{e}\n\nPosso instalar o Claude Code agora? "
+                    "Abre uma janela com o instalador oficial da Anthropic e leva "
+                    "alguns minutos. Depois eu já abro o login."):
+                self._instalar_claude_code()
+            return
         except RuntimeError as e:
             messagebox.showwarning("Minha assinatura", str(e))
             return
+        self._avisar_login()
+
+    def _instalar_claude_code(self):
+        """Instala o Claude Code e emenda no login, sem travar a janela.
+
+        O instalador roda em console próprio e demora, então vai para uma thread: a
+        interface fica respondendo e mostrando o andamento no mesmo rótulo do estado.
+        """
+        self.lbl_ass.config(text="Instalando o Claude Code… acompanhe na janela que "
+                                 "abriu. Isso leva alguns minutos.", fg=MUTED)
+        self.btn_entrar.config(state="disabled")
+        self.btn_sair.config(state="disabled")
+
+        def trabalho():
+            try:
+                conta.instalar_claude_code()
+                conta.entrar()
+            except RuntimeError as e:
+                self.after(0, lambda e=e: self._falhou_instalacao(str(e)))
+                return
+            self.after(0, self._avisar_login)
+
+        threading.Thread(target=trabalho, daemon=True).start()
+
+    def _falhou_instalacao(self, msg: str):
+        if not self.winfo_exists():
+            return
+        self._pintar()
+        messagebox.showwarning("Minha assinatura", msg)
+        self._conferir_assinatura()
+
+    def _avisar_login(self):
+        if not self.winfo_exists():
+            return
+        self._pintar()
         messagebox.showinfo(
             "Minha assinatura",
             "Abri o login do Claude numa janela própria.\n\n"

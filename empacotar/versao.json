@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.6",
+  "codigo": "1.0.7",
   "runtime_minimo": "1.0.0",
-  "notas": "Dá para fechar o trabalho aberto e escolher outra pasta sem sair do programa: o botão Projetos, no topo. E cada projeto da lista tem um ✕ para apagar o plano, as legendas e o render, liberando espaço; os takes brutos não são tocados."
+  "notas": "Entrar na minha conta Claude agora instala o Claude Code se ele não estiver nesta máquina, em vez de mandar você para a página do app, que não resolve. E uma Sequência sem nenhuma frase marcada avisa o que fazer, em vez de falhar com um erro do ffmpeg."
 }

@@ -155,6 +155,11 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
                 filters.append(_broll_filter(bi, pc["path"], pc["start"], frames, f"bv{bi}"))
                 vlabels.append(f"[bv{bi}]")
     n = len(vlabels)
+    if not n or not alabels:
+        # Rede de segurança: o concat do ffmpeg exige n >= 1, e com n=0 ele falha com
+        # "Result too large", que não ajuda ninguém. Quem chama já devia ter barrado.
+        raise RuntimeError("Não há nenhum trecho para montar o vídeo. "
+                           "Marque ao menos uma frase na aba Sequência.")
     filters.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[vc]")
     filters.append("".join(alabels) + f"concat=n={len(alabels)}:v=0:a=1[ac]")
     filters.append(f"[vc]{config.COLOR_FILTER}[vout]")
