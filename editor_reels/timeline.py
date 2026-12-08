@@ -134,7 +134,10 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
                 pw = next((w for f in chosen for w in f["words"]
                            if s - 0.05 <= w["as"] <= s + config.PUNCH_JANELA), None)
                 bate = bool(fortes) and pw is not None and norm(pw["w"]) in fortes
-                ok = bate and (acc_saida - ultimo_punch) >= config.PUNCH_MIN_INTERVALO
+                # o primeiro frame do vídeo não é um corte: não há de onde o punch
+                # vir, e ele só faria a abertura nascer torta
+                ok = (bate and acc_saida > 0.05
+                      and (acc_saida - ultimo_punch) >= config.PUNCH_MIN_INTERVALO)
                 punches.append(ok)
                 if ok:
                     ultimo_punch = acc_saida

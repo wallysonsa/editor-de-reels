@@ -374,8 +374,9 @@ class Job:
               f"- Loudness: {check['lufs']} LUFS",
               f"- Palavras a conferir na retranscrição: {', '.join(check['palavras_faltando']) or 'nenhuma'}",
               f"- Sincronia máxima dos cards: {check['sincronia_max'] if check['sincronia_max'] is not None else 'n/d'} s"]
-        if self.tl["notes"]:
-            L += ["", "## Avisos"] + [f"- {n}" for n in self.tl["notes"]]
+        avisos = [n for n in self.tl["notes"] if not n.startswith("Punch de zoom")]
+        if avisos:
+            L += ["", "## Avisos"] + [f"- {n}" for n in avisos]
         if p.get("observacoes"):
             L += ["", "## Observações do plano", p["observacoes"]]
         f = self.dir / f"{safe_name(self.name)} - relatório.md"
