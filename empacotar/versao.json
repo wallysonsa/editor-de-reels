@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.3",
+  "codigo": "1.0.4",
   "runtime_minimo": "1.0.0",
-  "notas": "Tema claro e escuro, na engrenagem, em Aparência. A troca é na hora, sem fechar o programa, e a escolha fica nesta máquina. As duas paletas foram medidas pela regra de contraste da WCAG: todo texto que se precisa ler passa de 4,5:1."
+  "notas": "Trocar entre tema claro e escuro não faz mais a janela sumir e voltar: as cores são repintadas no lugar, com a janela aberta."
 }

@@ -30,6 +30,20 @@ _PAPEIS = {
 }
 
 
+# Os papéis que aparecem como cor de um widget tk comum e que o repinte troca
+# procurando a cor antiga. Ficam de fora os que só existem em coisa desenhada na
+# hora (a dica, que nasce no hover; o contorno da amostra de cor), para que duas
+# cores iguais num tema não se confundam quando o outro tema as separa.
+_REPINTAVEIS = ("fundo", "painel", "cartao", "risco", "texto", "apagado", "ok",
+                "aviso", "botao", "selecao", "cabecalho", "acento_texto")
+
+# o que num widget tk guarda uma cor
+_OPCOES_DE_COR = ("background", "foreground", "activebackground", "activeforeground",
+                  "selectbackground", "selectforeground", "insertbackground",
+                  "highlightbackground", "highlightcolor", "troughcolor",
+                  "disabledforeground", "selectcolor", "readonlybackground")
+
+
 def _cores(nome: str | None = None) -> None:
     """Relê as cores do tema escolhido para os nomes usados neste arquivo."""
     c = tema.cores(nome)
@@ -147,6 +161,7 @@ class App(tk.Tk):
         self._img = None
         self._style()
         self._build()
+        self._pintar_tags()
         self.protocol("WM_DELETE_WINDOW", self._close)
         self.after(80, self._pump)
         self._refresh_recent()
@@ -458,48 +473,58 @@ class App(tk.Tk):
     def _acao(self):
         getattr(self, self.ACOES[self.acao][1])()
 
-    def trocar_tema(self, nome: str):
-        """Claro ou escuro, na hora.
+    def _pintar_tags(self):
+        """As cores das linhas das tabelas. Ficam juntas porque o tema as refaz."""
+        self.tree.tag_configure("off", foreground=OFF)
+        self.tree.tag_configure("take", background=HEAD)
+        self.ctree.tag_configure("off", foreground=OFF)
+        self.ltree.tag_configure("edit", foreground=OK)
 
-        Cada widget lê a cor na hora em que é criado, em dezenas de lugares. Em vez
-        de inventar um caminho paralelo que repinta tudo — e esquece um canto —,
-        releio as cores, refaço a janela e devolvo o estado que estava no ar.
+    def _repintar(self, w, de_para: dict[str, str]):
+        """Troca, em cada widget comum, as cores do tema antigo pelas do novo.
+
+        Os widgets ttk não entram aqui: `_style()` já os repinta sozinho.
+        """
+        for opcao in _OPCOES_DE_COR:
+            try:
+                nova = de_para.get(str(w.cget(opcao)))
+            except Exception:
+                continue
+            if nova:
+                try:
+                    w.config(**{opcao: nova})
+                except Exception:
+                    pass
+        for filho in w.winfo_children():
+            self._repintar(filho, de_para)
+
+    def trocar_tema(self, nome: str):
+        """Claro ou escuro, sem fechar nem piscar a janela.
+
+        A janela continua a mesma: `_style()` repinta tudo que é ttk, o passeio
+        pelos filhos troca a cor dos widgets comuns e o que é desenhado — as
+        bolinhas dos passos, a faixa de cores — é redesenhado pelos métodos que
+        já existiam. Refazer a janela inteira funcionava, mas ela sumia e voltava,
+        e parecia que o programa tinha reiniciado.
         """
         if self.ocupado or nome == tema.atual():
             self.var_tema.set(tema.atual())
             return
+        antigas = tema.cores()          # o que está na tela neste instante
         tema.salvar(nome)
         self.var_tema.set(nome)
         _cores()
+        novas = tema.cores()
+        de_para = {antigas[p]: novas[p] for p in _REPINTAVEIS}
 
-        antes = {"aba": self.aba, "estilo": self._estilo_sel(), "step": self.step,
-                 "acao": self.acao, "claude": self.var_claude.get(),
-                 "registro": self.txt.get("1.0", "end-1c"),
-                 "trabalho": self.lbl_job.cget("text")}
-
-        for w in self.winfo_children():
-            w.destroy()
         self.configure(bg=BG)
         self._style()
-        self._build()
-
-        self.var_claude.set(antes["claude"])
-        self._claude_toggle()
-        if antes["estilo"]:
-            self._estilo_set(antes["estilo"])
-        if antes["registro"]:
-            self.txt.insert("end", antes["registro"])
-            self.txt.see("end")
-        self._set_step(antes["step"])
-        self._mostrar(bool(self.job))
+        self._repintar(self, de_para)
+        self._pintar_tags()
+        self._paint_steps()
+        self.ver_aba(self.aba)
         if self.job:
-            self.lbl_job.config(text=antes["trabalho"])
-            self._fill()
-            self._busy(False, after_render=bool(getattr(self.job, "out", None)))
-        else:
-            self._estado_vazio()
-        self.ver_aba(antes["aba"])
-        self._set_acao(antes["acao"])
+            self._paint_presets()
 
     # ------------------------------------------------------------------ conta e atualização
     def abrir_conta(self):
@@ -637,8 +662,6 @@ class App(tk.Tk):
         self.tree.configure(yscrollcommand=sb.set)
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.tree.tag_configure("off", foreground=OFF)
-        self.tree.tag_configure("take", background=HEAD)
         self.tree.bind("<space>", self._toggle)
         self.tree.bind("<Double-1>", self._tree_click)
 
@@ -660,7 +683,6 @@ class App(tk.Tk):
         self.ctree.configure(yscrollcommand=sb.set)
         self.ctree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.ctree.tag_configure("off", foreground=OFF)
         self.ctree.bind("<<TreeviewSelect>>", self._show_preview)
         self.ctree.bind("<Double-1>", self._edit_card)
         self.ctree.bind("<space>", self._toggle_card)
@@ -850,7 +872,6 @@ class App(tk.Tk):
         self.ltree.configure(yscrollcommand=sb.set)
         self.ltree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
-        self.ltree.tag_configure("edit", foreground=OK)
         self.ltree.bind("<Double-1>", self._edit_legenda)
         self.ltree.bind("<Return>", self._edit_legenda)
 
