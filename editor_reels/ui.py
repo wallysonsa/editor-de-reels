@@ -25,6 +25,51 @@ OK = "#36c07a"
 WARN = "#e8a33d"
 
 PREV_W, PREV_H = 212, 377      # previa do card, na proporcao 9:16
+SIDE_W = 212                   # lateral: só o caminho e o estilo, nada mais
+
+
+class Dica:
+    """Balão de ajuda no hover.
+
+    A explicação que antes ficava escrita embaixo de cada opção — e que a lateral
+    cortava no meio — vive aqui: aparece quando a pessoa precisa e não ocupa tela.
+    """
+
+    def __init__(self, widget, texto: str, atraso: int = 450):
+        self.w, self.texto, self.atraso = widget, texto, atraso
+        self.jan = None
+        self.tarefa = None
+        widget.bind("<Enter>", self._entrou, add="+")
+        widget.bind("<Leave>", self._saiu, add="+")
+        widget.bind("<ButtonPress>", self._saiu, add="+")
+
+    def _entrou(self, _e=None):
+        self._cancelar()
+        self.tarefa = self.w.after(self.atraso, self._mostrar)
+
+    def _saiu(self, _e=None):
+        self._cancelar()
+        if self.jan:
+            self.jan.destroy()
+            self.jan = None
+
+    def _cancelar(self):
+        if self.tarefa:
+            try:
+                self.w.after_cancel(self.tarefa)
+            except Exception:
+                pass
+            self.tarefa = None
+
+    def _mostrar(self):
+        if self.jan or not self.texto:
+            return
+        self.jan = tk.Toplevel(self.w)
+        self.jan.wm_overrideredirect(True)
+        self.jan.wm_geometry(f"+{self.w.winfo_rootx() + 16}"
+                             f"+{self.w.winfo_rooty() + self.w.winfo_height() + 6}")
+        tk.Label(self.jan, text=self.texto, bg="#2b313b", fg=FG, font=("Segoe UI", 9),
+                 wraplength=250, justify="left", padx=10, pady=7).pack()
 
 STEPS = [("1", "Pasta dos brutos"), ("2", "Analisar e planejar"), ("3", "Revisar"), ("4", "Renderizar")]
 
@@ -45,7 +90,27 @@ def human(sec: float) -> str:
     return f"{m}m {s:02d}s" if m else f"{s}s"
 
 
+def quando(ts: float) -> str:
+    """Há quanto tempo, em palavras curtas. Diz mais que repetir "vídeo pronto"."""
+    dias = (time.time() - ts) / 86400
+    if dias < 1:
+        return "hoje"
+    if dias < 2:
+        return "ontem"
+    if dias < 30:
+        return f"há {int(dias)} dias"
+    if dias < 60:
+        return "há 1 mês"
+    return f"há {int(dias / 30)} meses"
+
+
 class App(tk.Tk):
+    # o botão principal do rodapé: estado -> (rótulo, método)
+    ACOES = {"pasta": ("Escolher pasta…", "choose"),
+             "analisar": ("Analisar e planejar", "run_plan"),
+             "render": ("Renderizar", "run_render"),
+             "ver": ("▶ Ver vídeo", "play")}
+
     def __init__(self):
         super().__init__()
         self.title("Editor de Reels")
@@ -59,6 +124,9 @@ class App(tk.Tk):
         self.step = 0
         self.t_start = None
         self.ocupado = False
+        self.acao = "pasta"
+        self.jobs = []
+        self._rotulo_upd = "Checar atualizações"
         self.preview = preview.PreviewEngine()
         self._img = None
         self._style()
@@ -92,11 +160,14 @@ class App(tk.Tk):
         s.map("Accent.TButton", background=[("active", "#c7303f"), ("disabled", "#43222a")])
         s.configure("Ghost.TButton", background=PANEL, padding=(10, 7), font=("Segoe UI", 9))
         s.map("Ghost.TButton", background=[("active", CARD)])
-        s.configure("TNotebook", background=BG, borderwidth=0, tabmargins=0)
-        s.configure("TNotebook.Tab", background=BG, foreground=MUTED, padding=(20, 11), font=("Segoe UI", 10))
-        s.map("TNotebook.Tab", background=[("selected", PANEL)], foreground=[("selected", FG)])
-        s.configure("TProgressbar", background=ACC, troughcolor="#23272e", borderwidth=0, thickness=5)
-        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG, rowheight=28, borderwidth=0)
+        # as abas são desenhadas à mão (ver _build_abas): o clam levanta a escolhida
+        # dois pixels e a fileira sai torta, e nem expand nem padding corrigem isso.
+        # sem bordecolor o clam desenha um contorno e a barra parece um campo vazio
+        s.configure("TProgressbar", background=ACC, troughcolor="#23272e", borderwidth=0,
+                    thickness=4, bordercolor="#23272e", lightcolor=ACC, darkcolor=ACC)
+        s.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
+                    rowheight=28, borderwidth=0, bordercolor=PANEL, lightcolor=PANEL,
+                    darkcolor=PANEL, relief="flat")
         s.configure("Treeview.Heading", background="#242932", foreground=MUTED, font=("Segoe UI", 9), padding=(8, 7))
         s.map("Treeview", background=[("selected", "#334055")], foreground=[("selected", FG)])
         s.configure("TCheckbutton", background=BG, foreground=FG, font=("Segoe UI", 10))
@@ -107,127 +178,255 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------------ layout
     def _build(self):
-        head = ttk.Frame(self, padding=(22, 18, 22, 10))
-        head.pack(fill="x")
-        ttk.Label(head, text="Editor de Reels", style="H1.TLabel").pack(side="left")
-        self.lbl_job = ttk.Label(head, text="", style="Muted.TLabel")
-        self.lbl_job.pack(side="left", padx=14)
-        self.btn_open = ttk.Button(head, text="Abrir pasta do resultado", command=self.open_out, state="disabled")
-        self.btn_open.pack(side="right")
-        self.btn_play = ttk.Button(head, text="▶ Ver vídeo", command=self.play, state="disabled")
-        self.btn_play.pack(side="right", padx=8)
+        """Cada região da janela faz uma coisa: topo, caminho, conteúdo, estado."""
+        self._build_topo()
 
         body = ttk.Frame(self, padding=(22, 0, 22, 0))
         body.pack(fill="both", expand=True)
-        side = ttk.Frame(body, style="Panel.TFrame", padding=16, width=268)
-        side.pack(side="left", fill="y")
-        side.pack_propagate(False)
-        self._build_side(side)
+        lado = ttk.Frame(body, style="Panel.TFrame", padding=(16, 16, 16, 12), width=SIDE_W)
+        lado.pack(side="left", fill="y")
+        lado.pack_propagate(False)
+        self._build_side(lado)
 
-        right = ttk.Frame(body, padding=(16, 0, 0, 0))
-        right.pack(side="left", fill="both", expand=True)
-        self.nb = ttk.Notebook(right)
-        self.nb.pack(fill="both", expand=True)
-        self.tab_seq = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
-        self.tab_cards = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
-        self.tab_leg = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
-        self.tab_log = ttk.Frame(self.nb, style="Panel.TFrame", padding=14)
-        self.nb.add(self.tab_seq, text="  Sequência  ")
-        self.nb.add(self.tab_cards, text="  Cards  ")
-        self.nb.add(self.tab_leg, text="  Legendas  ")
-        self.nb.add(self.tab_log, text="  Registro  ")
+        self.right = ttk.Frame(body, padding=(16, 0, 0, 0))
+        self.right.pack(side="left", fill="both", expand=True)
+        self._build_faixa(self.right)
+
+        self._build_abas(self.right)
         self._build_seq()
         self._build_cards()
         self._build_legendas()
         self.txt = tk.Text(self.tab_log, bg=PANEL, fg=FG, bd=0, insertbackground=FG,
                            font=("Consolas", 9), wrap="word", padx=8, pady=8)
         self.txt.pack(fill="both", expand=True)
+        self.ver_aba("seq")
 
-        foot = ttk.Frame(self, padding=(22, 10, 22, 14))
-        foot.pack(fill="x")
-        self.pb = ttk.Progressbar(foot, mode="determinate", maximum=100)
-        self.pb.pack(fill="x")
-        row = ttk.Frame(foot)
-        row.pack(fill="x", pady=(6, 0))
-        self.lbl_st = ttk.Label(row, text="Escolha a pasta com os takes brutos.", style="Muted.TLabel")
-        self.lbl_st.pack(side="left")
-        self.lbl_eta = ttk.Label(row, text="", style="Muted.TLabel")
-        self.lbl_eta.pack(side="right")
+        self._build_vazio(self.right)
+        self._build_rodape()
+        self._mostrar(False)
+        self._set_acao("pasta")
+
+    # ------------------------------------------------------------------ topo
+    def _build_topo(self):
+        """Identidade, o trabalho aberto e o que fazer com o resultado."""
+        head = ttk.Frame(self, padding=(22, 16, 22, 12))
+        head.pack(fill="x")
+        ttk.Label(head, text="Editor de Reels", style="H1.TLabel").pack(side="left")
+        self.lbl_job = ttk.Label(head, text="nenhum trabalho aberto", style="Muted.TLabel")
+        self.lbl_job.pack(side="left", padx=14)
+
+        self.btn_open = ttk.Button(head, text="Abrir pasta", command=self.open_out,
+                                   state="disabled", style="Ghost.TButton")
+        self.btn_open.pack(side="right")
+        self.btn_play = ttk.Button(head, text="▶ Ver vídeo", command=self.play,
+                                   state="disabled", style="Ghost.TButton")
+        self.btn_play.pack(side="right", padx=8)
+        self.btn_cfg = ttk.Button(head, text="⚙", width=3, command=self._menu_config,
+                                  style="Ghost.TButton")
+        self.btn_cfg.pack(side="right", padx=(0, 16))
+        Dica(self.btn_cfg, "Conta do Claude e atualizações do programa")
+
+    def _menu_config(self):
+        """O que se mexe uma vez por mês sai da lateral e mora aqui."""
+        m = tk.Menu(self, tearoff=0, bg=CARD, fg=FG, activebackground="#334055",
+                    activeforeground=FG, bd=0, font=("Segoe UI", 9))
+        m.add_command(label=conta.descrever(), state="disabled")
+        m.add_separator()
+        m.add_command(label="Minha conta…", command=self.abrir_conta)
+        m.add_command(label=self._rotulo_upd, command=self.procurar_atualizacao,
+                      state="disabled" if self.ocupado else "normal")
+        try:
+            m.tk_popup(self.btn_cfg.winfo_rootx(),
+                       self.btn_cfg.winfo_rooty() + self.btn_cfg.winfo_height() + 2)
+        finally:
+            m.grab_release()
+
+    # ------------------------------------------------------------------ lateral
+    def _risco(self, p):
+        ttk.Frame(p, height=14, style="Panel.TFrame").pack(fill="x")
+        tk.Frame(p, height=1, bg=LINE).pack(fill="x")
+        ttk.Frame(p, height=14, style="Panel.TFrame").pack(fill="x")
 
     def _build_side(self, p):
+        """Só duas coisas: onde o trabalho está e o que o vídeo é."""
         self.step_lbls = []
         for i, (n, t) in enumerate(STEPS):
             f = ttk.Frame(p, style="Panel.TFrame")
-            f.pack(fill="x", pady=3)
-            dot = tk.Canvas(f, width=22, height=22, bg=PANEL, highlightthickness=0)
+            f.pack(fill="x", pady=4)
+            dot = tk.Canvas(f, width=20, height=20, bg=PANEL, highlightthickness=0)
             dot.pack(side="left")
             lab = ttk.Label(f, text=t, style="MutedP.TLabel")
             lab.pack(side="left", padx=8)
             self.step_lbls.append((dot, lab, n))
         self._paint_steps()
 
-        ttk.Frame(p, height=14, style="Panel.TFrame").pack()
-        self.btn_pick = ttk.Button(p, text="Escolher pasta…", command=self.choose, style="Accent.TButton")
-        self.btn_pick.pack(fill="x", pady=3)
-
-        ttk.Frame(p, height=10, style="Panel.TFrame").pack()
-        ttk.Label(p, text="ESTILO DO VÍDEO", style="MutedP.TLabel").pack(anchor="w")
+        self._risco(p)
+        ttk.Label(p, text="ESTILO DO VÍDEO", style="MutedP.TLabel").pack(anchor="w", pady=(0, 4))
         self.var_est = {}
         for chave, rotulo, ajuda in estilo.OPCOES:
             v = tk.BooleanVar(value=(chave == "produto"))
             self.var_est[chave] = v
-            tk.Checkbutton(p, text=rotulo, variable=v, command=lambda k=chave: self._estilo_click(k),
-                           bg=PANEL, fg=FG, selectcolor=CARD, activebackground=PANEL, activeforeground=FG,
-                           bd=0, font=("Segoe UI", 10), anchor="w", highlightthickness=0).pack(fill="x", pady=(4, 0))
-            ttk.Label(p, text=ajuda, style="MutedP.TLabel", wraplength=228).pack(anchor="w", padx=22)
+            cb = tk.Checkbutton(p, text=rotulo, variable=v,
+                                command=lambda k=chave: self._estilo_click(k),
+                                bg=PANEL, fg=FG, selectcolor=CARD, activebackground=PANEL,
+                                activeforeground=FG, bd=0, font=("Segoe UI", 10), anchor="w",
+                                highlightthickness=0)
+            cb.pack(fill="x", pady=3)
+            Dica(cb, ajuda)
 
-        ttk.Frame(p, height=10, style="Panel.TFrame").pack()
+        self._risco(p)
         self.var_claude = tk.BooleanVar(value=True)
-        cb = tk.Checkbutton(p, text="Usar o Claude no plano", variable=self.var_claude, bg=PANEL, fg=FG,
-                            selectcolor=CARD, activebackground=PANEL, activeforeground=FG, bd=0,
-                            font=("Segoe UI", 9), anchor="w", highlightthickness=0)
-        cb.pack(fill="x", pady=(8, 2))
-        ttk.Label(p, text="desmarcado = offline, sem tokens", style="MutedP.TLabel").pack(anchor="w", padx=22)
+        cbc = tk.Checkbutton(p, text="Claude ligado", variable=self.var_claude, bg=PANEL, fg=FG,
+                             selectcolor=CARD, activebackground=PANEL, activeforeground=FG, bd=0,
+                             font=("Segoe UI", 10), anchor="w", highlightthickness=0,
+                             command=self._claude_toggle)
+        cbc.pack(fill="x")
+        Dica(cbc, "Desligado, o plano sai offline: zero tokens, cortes só pelas regras.")
+        self.lbl_claude = ttk.Label(p, text="plano com IA", style="MutedP.TLabel")
+        self.lbl_claude.pack(anchor="w", padx=22)
 
-        ttk.Frame(p, height=10, style="Panel.TFrame").pack()
-        ttk.Label(p, text="CONTA DO CLAUDE", style="MutedP.TLabel").pack(anchor="w")
-        self.lbl_conta = ttk.Label(p, text=conta.descrever(), style="MutedP.TLabel", wraplength=228)
-        self.lbl_conta.pack(anchor="w", pady=(2, 5))
-        linha_conta = ttk.Frame(p, style="Panel.TFrame")
-        linha_conta.pack(fill="x")
-        ttk.Button(linha_conta, text="Minha conta…", command=self.abrir_conta).pack(
-            side="left", expand=True, fill="x", padx=(0, 3))
-        self.btn_upd = ttk.Button(linha_conta, text="Checar atualizações",
-                                  command=self.procurar_atualizacao)
-        self.btn_upd.pack(side="left", expand=True, fill="x")
+    def _claude_toggle(self):
+        self.lbl_claude.config(text="plano com IA" if self.var_claude.get() else "plano offline")
 
-        self.btn_an = ttk.Button(p, text="Analisar e planejar", command=self.run_plan, state="disabled")
-        self.btn_an.pack(fill="x", pady=(10, 3))
-        self.btn_rd = ttk.Button(p, text="Renderizar", command=self.run_render, state="disabled")
-        self.btn_rd.pack(fill="x", pady=3)
+    # ------------------------------------------------------------------ abas
+    ABAS = (("seq", "Sequência"), ("cards", "Cards"), ("leg", "Legendas"), ("log", "Registro"))
 
-        ttk.Frame(p, height=12, style="Panel.TFrame").pack()
-        box = ttk.Frame(p, style="Card.TFrame", padding=12)
-        box.pack(fill="x")
+    def _build_abas(self, parent):
+        """Abas desenhadas à mão: um risco embaixo da escolhida, nenhuma caixa."""
+        self.area = ttk.Frame(parent)
+        barra = ttk.Frame(self.area)
+        barra.pack(fill="x")
+        self.abas = {}
+        for chave, rotulo in self.ABAS:
+            cel = tk.Frame(barra, bg=BG, cursor="hand2")
+            cel.pack(side="left")
+            lab = tk.Label(cel, text=rotulo, bg=BG, fg=MUTED, font=("Segoe UI", 10),
+                           padx=15, pady=9)
+            lab.pack()
+            risco = tk.Frame(cel, height=2, bg=BG)
+            risco.pack(fill="x")
+            self.abas[chave] = (lab, risco)
+            for w in (cel, lab):
+                w.bind("<Button-1>", lambda _e, k=chave: self.ver_aba(k))
+
+        self.conteudo = ttk.Frame(self.area, style="Panel.TFrame", padding=14)
+        self.conteudo.pack(fill="both", expand=True)
+        self.tab_seq = ttk.Frame(self.conteudo, style="Panel.TFrame")
+        self.tab_cards = ttk.Frame(self.conteudo, style="Panel.TFrame")
+        self.tab_leg = ttk.Frame(self.conteudo, style="Panel.TFrame")
+        self.tab_log = ttk.Frame(self.conteudo, style="Panel.TFrame")
+
+    def ver_aba(self, chave: str):
+        """Mostra uma aba e marca qual é. Só uma fica no ar por vez."""
+        for k, (lab, risco) in self.abas.items():
+            atual = k == chave
+            lab.config(fg=FG if atual else MUTED)
+            risco.config(bg=ACC if atual else BG)
+        for k, quadro in (("seq", self.tab_seq), ("cards", self.tab_cards),
+                          ("leg", self.tab_leg), ("log", self.tab_log)):
+            if k == chave:
+                quadro.pack(fill="both", expand=True)
+            else:
+                quadro.pack_forget()
+
+    # ------------------------------------------------------------------ faixa de números
+    def _build_faixa(self, parent):
+        """Os números do vídeo numa linha fina, onde o olho já está."""
+        self.faixa = ttk.Frame(parent, style="Card.TFrame", padding=(14, 8))
         self.info = {}
-        for k, lab in (("estilo", "Estilo"), ("dur", "Duração"), ("cards", "Cards"), ("takes", "Trechos"),
-                       ("tok", "Tokens"), ("lufs", "Volume")):
-            r = ttk.Frame(box, style="Card.TFrame")
-            r.pack(fill="x", pady=1)
-            tk.Label(r, text=lab, bg=CARD, fg=MUTED, font=("Segoe UI", 9)).pack(side="left")
-            v = tk.Label(r, text="—", bg=CARD, fg=FG, font=("Segoe UI Semibold", 9))
-            v.pack(side="right")
+        for k, lab in (("estilo", "Estilo"), ("dur", "Duração"), ("cards", "Cards"),
+                       ("takes", "Trechos"), ("tok", "Tokens"), ("lufs", "Volume")):
+            cel = ttk.Frame(self.faixa, style="Card.TFrame")
+            cel.pack(side="left", padx=(0, 26))
+            tk.Label(cel, text=lab.upper(), bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 8)).pack(anchor="w")
+            v = tk.Label(cel, text="—", bg=CARD, fg=FG, font=("Segoe UI Semibold", 10))
+            v.pack(anchor="w")
             self.info[k] = v
-        self.pal = tk.Canvas(box, height=16, bg=CARD, highlightthickness=0)
-        self.pal.pack(fill="x", pady=(8, 0))
+        self.pal = tk.Canvas(self.faixa, width=56, height=14, bg=CARD, highlightthickness=0)
+        self.pal.pack(side="right", pady=6)
 
-        ttk.Frame(p, height=12, style="Panel.TFrame").pack()
-        ttk.Label(p, text="TRABALHOS RECENTES", style="MutedP.TLabel").pack(anchor="w")
-        self.recent = tk.Listbox(p, bg=CARD, fg=FG, bd=0, highlightthickness=0, font=("Segoe UI", 9),
-                                 selectbackground="#334055", activestyle="none", height=7)
-        self.recent.pack(fill="both", expand=True, pady=(4, 0))
-        self.recent.bind("<Double-1>", self.open_recent)
-        ttk.Label(p, text="clique duplo para reabrir e corrigir", style="MutedP.TLabel").pack(anchor="w", pady=(4, 0))
+    # ------------------------------------------------------------------ tela sem trabalho
+    def _build_vazio(self, parent):
+        """No lugar de uma tabela vazia: por onde começar e o que continuar."""
+        self.vazio = ttk.Frame(parent, style="Panel.TFrame", padding=28)
+        alvo = tk.Frame(self.vazio, bg=CARD, highlightthickness=1, highlightbackground=LINE)
+        alvo.pack(fill="x")
+        self.lbl_vazio_t = tk.Label(alvo, text="Comece pela pasta dos brutos", bg=CARD, fg=FG,
+                                    font=("Segoe UI Semibold", 13))
+        self.lbl_vazio_t.pack(pady=(26, 5))
+        self.lbl_vazio_s = tk.Label(alvo, text="Os takes ficam todos numa pasta. O programa lê, "
+                                               "transcreve e monta o plano.",
+                                    bg=CARD, fg=MUTED, font=("Segoe UI", 9), wraplength=430,
+                                    justify="center")
+        self.lbl_vazio_s.pack(pady=(0, 14))
+        # o botão de ação já está no rodapé: aqui o próprio cartão é o alvo do clique,
+        # para não haver dois botões iguais disputando a mesma tarefa
+        self.lbl_vazio_a = tk.Label(alvo, text="Clique aqui para escolher a pasta", bg=CARD,
+                                    fg=ACC, font=("Segoe UI Semibold", 10))
+        self.lbl_vazio_a.pack(pady=(0, 26))
+        alvo.config(cursor="hand2")
+        for w in (alvo, self.lbl_vazio_t, self.lbl_vazio_s, self.lbl_vazio_a):
+            w.bind("<Button-1>", lambda _e: self.choose())
+
+        ttk.Label(self.vazio, text="CONTINUAR UM TRABALHO", style="MutedP.TLabel").pack(
+            anchor="w", pady=(24, 8))
+        self.lista_rec = ttk.Frame(self.vazio, style="Panel.TFrame")
+        self.lista_rec.pack(fill="both", expand=True)
+
+    def _mostrar(self, com_trabalho: bool):
+        """Troca o centro da janela entre o conteúdo editável e a tela de começo."""
+        if com_trabalho:
+            self.vazio.pack_forget()
+            self.faixa.pack(fill="x", pady=(0, 10))
+            self.area.pack(fill="both", expand=True)
+        else:
+            self.area.pack_forget()
+            self.faixa.pack_forget()
+            self.vazio.pack(fill="both", expand=True)
+            self._refresh_recent()
+
+    def _estado_vazio(self):
+        """A tela de começo muda de texto depois que a pasta foi escolhida."""
+        if self.folder:
+            self.lbl_vazio_t.config(text=f"Pronto para analisar: {self.folder.name}")
+            self.lbl_vazio_s.config(text="Confira o estilo na lateral e clique em "
+                                         "Analisar e planejar, no canto de baixo.")
+            self.lbl_vazio_a.config(text="Clique aqui para trocar de pasta")
+        else:
+            self.lbl_vazio_t.config(text="Comece pela pasta dos brutos")
+            self.lbl_vazio_s.config(text="Os takes ficam todos numa pasta. O programa lê, "
+                                         "transcreve e monta o plano.")
+            self.lbl_vazio_a.config(text="Clique aqui para escolher a pasta")
+
+    # ------------------------------------------------------------------ rodapé e ação única
+    def _build_rodape(self):
+        """Progresso e estado à esquerda; um único botão de ação à direita."""
+        foot = ttk.Frame(self, padding=(22, 12, 22, 16))
+        foot.pack(fill="x")
+        self.btn_acao = ttk.Button(foot, text="Escolher pasta…", command=self._acao,
+                                   style="Accent.TButton", width=20)
+        self.btn_acao.pack(side="right", padx=(22, 0))
+        barra = ttk.Frame(foot)
+        barra.pack(side="left", fill="x", expand=True)
+        # a barra só aparece enquanto há trabalho: parada e vazia, ela só ocupava espaço
+        self.pb = ttk.Progressbar(barra, mode="determinate", maximum=100)
+        self.linha_st = ttk.Frame(barra)
+        self.linha_st.pack(fill="x")
+        self.lbl_st = ttk.Label(self.linha_st, text="Escolha a pasta com os takes brutos.",
+                                style="Muted.TLabel")
+        self.lbl_st.pack(side="left")
+        self.lbl_eta = ttk.Label(self.linha_st, text="", style="Muted.TLabel")
+        self.lbl_eta.pack(side="right")
+
+    def _set_acao(self, nome: str):
+        """Um botão só: o rótulo diz o que fazer agora, e ele nunca muda de lugar."""
+        self.acao = nome
+        self.btn_acao.config(text=self.ACOES[nome][0],
+                             state="disabled" if self.ocupado else "normal")
+
+    def _acao(self):
+        getattr(self, self.ACOES[self.acao][1])()
 
     # ------------------------------------------------------------------ conta e atualização
     def abrir_conta(self):
@@ -238,8 +437,10 @@ class App(tk.Tk):
         self.lbl_conta.config(text=conta.descrever())
 
     def _upd_pronto(self, pronto: bool = True, texto: str = "Checar atualizações"):
-        """Estado do botão: parado e clicável, ou trabalhando e fora do ar."""
-        self.btn_upd.config(text=texto, state="normal" if pronto else "disabled")
+        """O botão virou item do menu da engrenagem: o estado vai no rótulo e na barra."""
+        self._rotulo_upd = texto
+        if not pronto:
+            self.lbl_st.config(text=texto)
 
     def procurar_atualizacao(self):
         """Um clique: checa no GitHub, instala e reabre o programa já na versão nova."""
@@ -630,7 +831,7 @@ class App(tk.Tk):
         self._fill_legendas()
         self.ltree.selection_set(iid)
         self.ltree.focus(iid)
-        self.btn_rd.config(state="normal")
+        self._set_acao("render")
         self.log("Legenda corrigida. Clique em Renderizar: só a última etapa é refeita.")
 
     # ------------------------------------------------------------------ fila
@@ -673,14 +874,15 @@ class App(tk.Tk):
         threading.Thread(target=run, daemon=True).start()
 
     def _busy(self, on: bool, after_render=False):
+        """Trabalhando: a ação principal sai do ar (e a atualização junto, pelo menu)."""
         st = "disabled" if on else "normal"
         self.ocupado = on
-        # atualizar no meio de uma análise ou render mataria o trabalho
-        if getattr(self, "btn_upd", None):
-            self.btn_upd.config(state=st)
-        self.btn_an.config(state=st if self.folder else "disabled")
-        self.btn_pick.config(state=st)
-        self.btn_rd.config(state="normal" if (not on and self.job and self.job.tl) else "disabled")
+        self.btn_acao.config(state=st)
+        if on:
+            self.pb.pack(fill="x", pady=(0, 7), before=self.linha_st)
+        else:
+            self.pb.pack_forget()
+            self.pb["value"] = 0
         if after_render:
             self.btn_open.config(state="normal")
             self.btn_play.config(state="normal")
@@ -689,12 +891,32 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------------ ações
     def _refresh_recent(self):
-        self.recent.delete(0, "end")
+        """Os trabalhos recentes, em linhas clicáveis na tela de começo."""
         self.jobs = pipeline.list_jobs()
-        for j in self.jobs:
-            self.recent.insert("end", ("● " if j["video"] else "○ ") + j["nome"])
+        if not hasattr(self, "lista_rec"):
+            return
+        for w in self.lista_rec.winfo_children():
+            w.destroy()
+        if not self.jobs:
+            ttk.Label(self.lista_rec, text="nenhum ainda", style="MutedP.TLabel").pack(anchor="w")
+            return
+        for i, j in enumerate(self.jobs[:7]):
+            pronto = bool(j["video"])
+            linha = tk.Frame(self.lista_rec, bg=CARD, cursor="hand2")
+            linha.pack(fill="x", pady=2)
+            tk.Label(linha, text="●" if pronto else "○", bg=CARD, fg=OK if pronto else MUTED,
+                     font=("Segoe UI", 9)).pack(side="left", padx=(12, 9), pady=9)
+            tk.Label(linha, text=j["nome"], bg=CARD, fg=FG,
+                     font=("Segoe UI", 10)).pack(side="left")
+            tk.Label(linha, text=quando(j["quando"]), bg=CARD, fg=MUTED,
+                     font=("Segoe UI", 9)).pack(side="right", padx=12)
+            Dica(linha, "Vídeo já renderizado" if pronto else "Planejado, ainda sem render")
+            for w in (linha, *linha.winfo_children()):
+                w.bind("<Button-1>", lambda _e, k=i: self.open_recent(k))
 
     def choose(self):
+        if self.ocupado:
+            return
         d = filedialog.askdirectory(title="Pasta com os takes brutos")
         if not d:
             return
@@ -707,10 +929,11 @@ class App(tk.Tk):
         self.canvas.delete("all")
         for v in self.info.values():
             v.config(text="—")
-        self.btn_an.config(state="normal")
-        self.btn_rd.config(state="disabled")
         self.btn_open.config(state="disabled")
         self.btn_play.config(state="disabled")
+        self._set_acao("analisar")
+        self._mostrar(False)
+        self._estado_vazio()
         self._set_step(1)
         try:
             tipo = media.guess_type(self.folder)
@@ -720,11 +943,10 @@ class App(tk.Tk):
         self._estilo_set(sel)
         self.log(f"Pasta escolhida: {self.folder} · estilo pré-marcado: {estilo.descricao(estilo.resolver(sel))}")
 
-    def open_recent(self, _e=None):
-        sel = self.recent.curselection()
-        if not sel:
+    def open_recent(self, idx: int = 0):
+        if self.ocupado or not (0 <= idx < len(self.jobs)):
             return
-        j = self.jobs[sel[0]]
+        j = self.jobs[idx]
 
         def work():
             job = pipeline.Job.from_dir(j["dir"], log=self.log, progress=self.prog)
@@ -782,6 +1004,7 @@ class App(tk.Tk):
                 self.log("Conferir na retranscrição: " + ", ".join(check["palavras_faltando"]))
             self.q.put(("done", lambda: self._set_step(4)))
             self.q.put(("done", lambda: self._busy(False, after_render=True)))
+            self.q.put(("done", lambda: self._set_acao("ver")))
             self.q.put(("done", self._refresh_recent))
             self.prog("Vídeo pronto.", 1.0)
         self._bg(work)
@@ -816,6 +1039,8 @@ class App(tk.Tk):
         self._fill_cards()
         self._fill_legendas()
         self._fill_info()
+        self._mostrar(True)
+        self._set_acao("render")
         rem = j.plan.get("removidos", [])
         if rem:
             self.log("Tirado pelo plano: " + "; ".join(f"{r['frase']} — {r['motivo'][:60]}" for r in rem))
@@ -850,7 +1075,7 @@ class App(tk.Tk):
         p = j.plan["paleta"]
         self.pal.delete("all")
         self.pal.update_idletasks()
-        w = max(self.pal.winfo_width(), 180)
+        w = max(self.pal.winfo_width(), 56)
         self.pal.create_rectangle(0, 0, w / 2, 16, fill=p["primaria"], outline="")
         self.pal.create_rectangle(w / 2, 0, w, 16, fill=p["secundaria"], outline="")
 
@@ -861,7 +1086,7 @@ class App(tk.Tk):
         self._fill_legendas()
         self._fill_info()
         self._paint_presets()
-        self.btn_rd.config(state="normal")
+        self._set_acao("render")
 
     # ------------------------------------------------------------------ prévia
     def _show_preview(self, _e=None):
