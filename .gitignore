@@ -12,3 +12,5 @@ empacotar/dist/
 empacotar/*.log
 conta.json
 empacotar/saida/
+# o pacote montado para mandar a alguem: feito na hora, nao versionado
+EditorDeReels-Instalador.zip

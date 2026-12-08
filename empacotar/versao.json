@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.4",
+  "codigo": "1.0.5",
   "runtime_minimo": "1.0.0",
-  "notas": "Trocar entre tema claro e escuro não faz mais a janela sumir e voltar: as cores são repintadas no lugar, com a janela aberta."
+  "notas": "Correção para quem roda fora do instalador: depois de uma atualização, o programa continua achando o ffmpeg, o Chromium, o modelo e a memória na pasta onde foi instalado. Também entra o instalador leve, que baixa tudo numa máquina nova."
 }

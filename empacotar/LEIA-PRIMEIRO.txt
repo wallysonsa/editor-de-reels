@@ -1,0 +1,70 @@
+EDITOR DE REELS - como instalar
+================================
+
+1. Extraia esta pasta inteira em algum lugar (a Area de Trabalho serve).
+   Nao rode de dentro do .zip: extraia primeiro.
+
+2. Clique duas vezes em  Instalar.cmd
+
+3. Espere. Ele baixa cerca de 2 GB e leva de 15 a 40 minutos, dependendo da
+   internet. Pode deixar rodando e ir fazer outra coisa.
+
+   Se o Windows mostrar um aviso azul ("O Windows protegeu o computador"),
+   clique em "Mais informacoes" e depois em "Executar assim mesmo". O aviso
+   aparece porque o arquivo nao e assinado, nao porque tem algo errado.
+
+4. No fim ele cria o atalho "Editor de Reels" na Area de Trabalho e no menu
+   Iniciar, e roda um autoteste. O esperado e "9 de 9".
+
+
+O QUE ELE INSTALA
+-----------------
+Tudo na sua pasta de usuario, sem pedir senha de administrador:
+
+  Python 3.12          se voce ja nao tiver
+  as bibliotecas       o que o editor usa para rodar
+  ffmpeg               corta e monta o video
+  Chromium             desenha os cards e as legendas
+  modelo de transcricao   entende o que foi falado nos takes (~1,5 GB)
+
+Vai tudo para:  %LOCALAPPDATA%\Programs\Editor de Reels
+
+Depois disso o programa funciona sem internet. So o "plano com IA" precisa de
+rede, e da sua conta (veja abaixo).
+
+
+A CONTA DO CLAUDE E SUA
+-----------------------
+Na primeira vez: abra o programa, clique na engrenagem (canto de cima, a
+direita) e em "Minha conta...". Tres opcoes:
+
+  Minha assinatura Claude   precisa do app do Claude nesta maquina
+                            (claude.ai/download) e um login, uma vez so
+  Chave da API              sua chave, guardada criptografada pelo Windows
+  Offline                   o plano sai de regras locais, sem gastar nada
+
+Nenhuma conta vem junto neste pacote. O gasto de tokens e da sua conta.
+
+
+COMO USAR, EM QUATRO PASSOS
+---------------------------
+  1. Escolher pasta...   a pasta com os takes brutos de um video
+  2. Estilo do video     Produto ou Evento. Depois "Analisar e planejar"
+  3. Revise              Sequencia, Cards e Legendas, nas abas
+  4. Renderizar
+
+A primeira analise demora mais: o programa esta aprendendo as suas marcas.
+
+
+ATUALIZACOES
+------------
+Engrenagem -> "Checar atualizacoes". Ele ve se tem versao nova, baixa uns
+360 KB e se reabre ja atualizado. Nao precisa reinstalar nada.
+
+Engrenagem -> "Aparencia" troca entre tema claro e escuro.
+
+
+SE DER ERRADO
+-------------
+Rodar o Instalar.cmd de novo e seguro: ele refaz so o que estiver faltando e
+aproveita o que ja baixou.

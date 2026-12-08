@@ -81,6 +81,40 @@ instalador.
 
 ---
 
+## O pacote leve: instalar numa máquina nova sem mandar 1,7 GB
+
+O instalador grande leva tudo dentro de si. Existe um caminho mais leve para quando a
+pessoa tem internet boa: `empacotar\instalar.ps1`, um script de 10 KB que **baixa** o que
+precisa na máquina dela.
+
+Monte o pacote com três arquivos (mais a pasta `dados\` se você quiser semear a memória):
+
+```powershell
+Compress-Archive empacotar\instalar.ps1,empacotar\Instalar.cmd,empacotar\LEIA-PRIMEIRO.txt EditorDeReels-Instalador.zip
+```
+
+A pessoa extrai, dá dois cliques em `Instalar.cmd` e espera. O script instala o Python
+3.12 pelo winget se não houver, baixa o código do GitHub, monta um ambiente próprio,
+baixa ffmpeg, Chromium e o modelo de transcrição, cria o atalho e roda o autoteste.
+Cerca de 2 GB, sem senha de administrador, tudo em
+`%LOCALAPPDATA%\Programs\Editor de Reels`.
+
+Rodar de novo é seguro: ele refaz só o que estiver faltando.
+
+**Por que o código vem do GitHub em `.zip` e não por `git clone`:** sem a pasta `.git`, o
+programa não se considera em modo de desenvolvimento, e o botão **Checar atualizações**
+funciona normalmente. Num clone, ele se recusa a baixar — para não cobrir código-fonte
+com uma camada baixada.
+
+| | Instalador `.exe` | Pacote leve |
+|---|---|---|
+| O que você manda | 1,7 GB | 10 KB |
+| O que ela baixa | nada | ~2 GB |
+| Precisa de internet boa na máquina dela | não | sim |
+| Precisa de Inno Setup e PyInstaller aqui | sim | não |
+
+---
+
 ## Resumo do que você faz em cada caso
 
 | Você mudou… | Sobe versão em | A pessoa… |

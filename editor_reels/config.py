@@ -19,7 +19,15 @@ if CONGELADO:
     APP_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "EditorDeReels"
     VENDOR_DIR = PACOTE_DIR / "vendor"
 else:
-    PACOTE_DIR = Path(__file__).resolve().parent.parent
+    # A pasta do programa é a do arranque.py, não a deste arquivo. Rodando do código,
+    # uma atualização baixada vive em <programa>/codigo/<versao>/, e daí "dois níveis
+    # acima deste arquivo" apontaria para dentro da atualização — o programa perderia
+    # o ffmpeg, o Chromium, o modelo e a memória na primeira vez que se atualizasse.
+    try:
+        import arranque
+        PACOTE_DIR = arranque.pacote_dir()
+    except Exception:
+        PACOTE_DIR = Path(__file__).resolve().parent.parent
     APP_DIR = PACOTE_DIR
     VENDOR_DIR = PACOTE_DIR / "empacotar" / "vendor"
 
