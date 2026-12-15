@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.18",
+  "codigo": "1.0.19",
   "runtime_minimo": "1.0.0",
-  "notas": "Checar atualizações volta a enxergar a versão mais nova. Quando havia uma atualização baixada e que ainda não tinha entrado, o programa anunciava essa e nem chegava a perguntar ao GitHub: ficava preso numa versão velha por mais coisa nova que saísse. Agora ele pergunta primeiro, e só oferece reiniciar quando o que está no disco já é o mais novo que existe. Traz junto o conserto do estilo Sem áudio, que congelava por volta dos cinco segundos e não terminava o vídeo."
+  "notas": "O estilo Sem áudio não monta mais cartela nem motion graphics. Ele existe para entregar o corte e nada mais: sem transcrição, sem trilha, sem legenda e agora sem as capturas de tela do Chromium que a cartela de abertura exigia — eram cerca de cem quadros desenhados um a um, minutos de espera por um texto que ninguém pediu. Se quiser uma cartela, escreva na aba Cards e ela entra. Traz junto os consertos das duas versões anteriores: o vídeo que congelava por volta dos cinco segundos, e a checagem de atualização que ficava presa numa versão velha."
 }

@@ -203,10 +203,12 @@ def plan_mudo_claude(job_dir: Path, job_name: str, an: dict, log=print,
     pal = bruto.get("paleta") or {}
     if _hex_ok(pal.get("primaria")) and _hex_ok(pal.get("secundaria")):
         plan["paleta"] = {"primaria": pal["primaria"], "secundaria": pal["secundaria"]}
-    plan["cards"][0]["titulo"] = (bruto.get("titulo") or "").strip() or job_name
-    plan["cards"][0]["subtitulo"] = (bruto.get("subtitulo") or "").strip()
-    if not (bruto.get("titulo") or "").strip():
-        plan["cards"] = []          # o Claude não soube o que escrever: melhor sem cartela
+    # no Sem áudio o plan_mudo já devolve sem cartela, e é para continuar assim
+    if plan["cards"]:
+        plan["cards"][0]["titulo"] = (bruto.get("titulo") or "").strip() or job_name
+        plan["cards"][0]["subtitulo"] = (bruto.get("subtitulo") or "").strip()
+        if not (bruto.get("titulo") or "").strip():
+            plan["cards"] = []      # o Claude não soube o que escrever: melhor sem cartela
     plan["observacoes"] = (bruto.get("observacoes") or "").strip() or plan["observacoes"]
     plan["_origem"] = {"fonte": caminho, "modelo": config.CLAUDE_MODEL, "tokens": tokens,
                        "segundos": round(time.time() - t0, 1)}
@@ -480,11 +482,20 @@ def plan_mudo(job_name: str, an: dict, est: dict | None = None) -> dict:
                 "titulo": job_name, "subtitulo": "", "destaque": "", "itens": [],
                 "palavras_itens": [], "ate_frase": "", "t": 0.8}
     ids = [c["id"] for c in timeline_clipes(an)]
+    # No Sem áudio não nasce cartela nenhuma: o que se pediu ali é o corte, e só. Cada
+    # cartela custa ~100 capturas de tela do Chromium (uma por quadro, 1080x1920 com
+    # transparência) e depois uma sobreposição no vídeo -- minutos de espera por um texto
+    # que ninguém pediu. Quem quiser uma escreve na aba Cards, e aí ela entra normalmente.
+    sem_audio = bool((est or {}).get("sem_audio"))
     return {"produto": job_name, "loja": "", "paleta": {"primaria": p1, "secundaria": p2},
-            "sequencia": [], "cards": [abertura], "prioridades": [], "correcoes": [],
+            "sequencia": [], "cards": [] if sem_audio else [abertura],
+            "prioridades": [], "correcoes": [],
             "removidos": [], "lentos": [], "mudo": True,
             "ordem": ids, "fora": [], "destaques": [],
-            "observacoes": ("Nenhuma fala foi reconhecida nos arquivos, então o vídeo saiu como "
+            "observacoes": ("Compilado sem fala: os clipes em ordem. Sem trilha, sem legenda e "
+                            "sem cartela — ponha a música na pós. Se quiser uma cartela, "
+                            "escreva na aba Cards." if sem_audio else
+                            "Nenhuma fala foi reconhecida nos arquivos, então o vídeo saiu como "
                             "compilado: os clipes em ordem, com o som do ambiente. Troque o texto "
                             "da cartela na aba Cards."),
             "_origem": {"fonte": "compilado sem fala", "tokens": 0}}

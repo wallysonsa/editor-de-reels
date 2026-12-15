@@ -64,7 +64,7 @@ Duas dimensões independentes, que o usuário combina nos botões:
 |---|---|
 | `produto` | apresentação de produto: cortes limpos, legenda, motion graphics, som |
 | `evento` | acabamento de **documentário** para qualquer cobertura: cartela discreta, grade suave, apoio longo, câmera lenta no momento emotivo, sem efeito sonoro, vinheta da logo |
-| `mudo` | o acabamento do evento sem trilha e sem legenda: clipes de 1,6–3,2 s, zoom alternado, xfade de 0,30 s. O Claude decide só a **ordem** (é aí que está o storytelling) |
+| `mudo` | só o corte: clipes de 1,6–3,2 s, zoom alternado, xfade de 0,30 s, vinheta. **Sem transcrição, sem trilha (faixa silenciosa), sem legenda, sem efeito sonoro e sem cartela/motion** — a trilha entra na pós. O Claude decide só a **ordem** (é aí que está o storytelling) |
 
 **Para acrescentar um estilo basta uma entrada nova em `config.TIPOS`.** Pendentes, que
 o usuário já pediu: tutorial, depoimento, oferta.
@@ -114,6 +114,10 @@ subirem versão, com o número entre parênteses:
 - **A checagem de atualização pergunta ao GitHub antes de olhar o disco.** Na ordem
   contrária, uma camada baixada e nunca ativada vira o teto do programa: ele anuncia a
   versão que está na pasta `codigo/`, volta, e nunca enxerga a que acabou de sair.
+- **Cada cartela custa ~100 capturas de tela do Chromium**, uma por quadro, em 1080×1920 com
+  transparência, e depois uma sobreposição no vídeo. Estilo que não pede texto na tela não
+  gera card: `plan_mudo` devolve `cards: []` no `sem_audio`, e aí o `render_overlay` sai na
+  primeira linha sem nem importar o Playwright.
 - Arquivo que o inventário deixou de fora é **listado**, não ignorado em silêncio.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.
