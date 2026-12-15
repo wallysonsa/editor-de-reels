@@ -4,7 +4,7 @@ O programa vem num instalador único, com tudo dentro: Python, bibliotecas, ffmp
 Chromium e os modelos de transcrição. **Não é preciso instalar Python, nem ffmpeg, nem
 Chrome, nem Git.**
 
-> Para atualizar o programa depois, veja [ATUALIZAR.md](ATUALIZAR.md).
+> Para atualizar o programa depois, veja [ATUALIZAR.md](atualizar.md).
 > Para mexer no código, veja a seção "Trabalhar no código" no fim deste arquivo.
 
 ---
@@ -108,47 +108,6 @@ programa — é por aí que se descobre se o problema é instalação, atualiza�
 
 ---
 
-## Trabalhar no código (para quem desenvolve o editor)
+---
 
-Isto é só para quem vai mudar o programa, não para quem usa.
-
-```powershell
-git clone https://github.com/wallysonsa/editor-de-reels.git "$HOME\Documents\editor-de-reels"
-cd "$HOME\Documents\editor-de-reels"; python -m pip install -r requisitos.txt
-```
-
-Precisa de Python 3.12, e das ferramentas que o instalador normalmente embute: ffmpeg no
-PATH (ou em `C:\ffmpeg\bin`), Chrome instalado, e o Claude Code logado. Se você já gerou
-o pacote uma vez, o próprio `empacotar\vendor\` serve: o `config.py` procura ali primeiro,
-então ffmpeg, Chromium e modelos vêm de lá mesmo rodando do código.
-
-```powershell
-python EditorReels.py                 # a interface
-python editar_cli.py --diagnostico    # conferir a instalação
-python editar_cli.py C:\brutos --offline   # editar sem gastar tokens
-```
-
-Conferir que está tudo no lugar:
-
-```powershell
-python -c "from editor_reels import config, conta; print(config.FFMPEG); print(config.CHROME); print(conta.descrever())"
-```
-
-A pasta `dados\` não vem no clone — é a memória aprendida (nomes de cliente, copy de
-campanha, paletas) e fica fora do Git de propósito. Sem ela o programa funciona e
-aprende do zero; o instalador só embute essa memória se a pasta existir na máquina
-onde o pacote é gerado.
-
-Gerar o instalador: [ATUALIZAR.md](ATUALIZAR.md).
-
-### Manter dois computadores iguais
-
-Antes de trabalhar, `git pull`; depois de mexer, `git push`. Um computador por vez — se
-os dois mexerem no mesmo arquivo antes de um `pull`, o Git avisa do conflito.
-
-### O que o Claude não precisa no outro computador
-
-O programa chama o Claude com `--setting-sources ""`: sem skills, sem agentes, sem MCP.
-As skills deste PC (`edicao-reels-produto`, `reels-produto-briefing`…) servem para
-conversar com o Claude, não para o programa funcionar. Se quiser levá-las, copie
-`%USERPROFILE%\.claude\agents` e `%USERPROFILE%\.claude\skills`.
+Vai mexer no código do editor? Veja **[desenvolver.md](desenvolver.md)**.

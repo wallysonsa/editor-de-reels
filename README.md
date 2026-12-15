@@ -18,7 +18,7 @@ baixar modelo no primeiro uso: tudo vem dentro.
 Instala em `%LOCALAPPDATA%\Programs`, sem pedir senha de administrador. O Windows pode
 mostrar "Windows protegeu o seu PC" porque o instalador não é assinado — **Mais
 informações** → **Executar assim mesmo**. Passo a passo e solução de problemas em
-**[INSTALAR.md](INSTALAR.md)**.
+**[INSTALAR.md](docs/instalar.md)**.
 
 Para conferir se a instalação ficou completa:
 
@@ -94,7 +94,7 @@ e se reabre sozinho na versão nova. Ninguém baixa 1,7 GB de novo. Quando uma v
 biblioteca nova, ela declara isso e o programa a recusa em vez de quebrar, avisando que
 falta um instalador mais novo.
 
-Como publicar uma atualização: **[ATUALIZAR.md](ATUALIZAR.md)**.
+Como publicar uma atualização: **[ATUALIZAR.md](docs/atualizar.md)**.
 
 ## Licença
 
@@ -125,14 +125,17 @@ python -m pip install -r requisitos.txt
 python EditorReels.py
 ```
 
-Precisa de Python 3.12 e das ferramentas que o instalador normalmente embute: ffmpeg no
-PATH, Chrome instalado e, para o plano criativo, o Claude Code logado ou uma chave da API.
+Precisa de Python 3.12, ffmpeg no PATH, Chrome instalado e, para o plano criativo, o
+Claude Code logado ou uma chave da API. O passo a passo completo, o diagnóstico e como
+gerar o instalador estão em **[docs/desenvolver.md](docs/desenvolver.md)**.
 
-Gerar o instalador do zero, incluindo baixar o que vai embutido:
+## Os documentos
 
-```powershell
-powershell -ExecutionPolicy Bypass -File empacotar\gerar.ps1
-```
-
-O script monta o pacote, roda o autoteste dentro do `.exe` gerado e o teste da camada de
-atualização, e só fecha o instalador se os dois passarem.
+| Documento | Para quem |
+|---|---|
+| **[LEIA-ME.md](LEIA-ME.md)** | manual de uso: estilos, efeitos, paletas, legendas, motion graphics |
+| **[docs/instalar.md](docs/instalar.md)** | instalar e ligar a conta do Claude |
+| **[docs/atualizar.md](docs/atualizar.md)** | publicar versão nova e gerar instalador |
+| **[docs/desenvolver.md](docs/desenvolver.md)** | mexer no código do editor |
+| **[CLAUDE.md](CLAUDE.md)** | arquitetura, convenções e as réguas de estilo |
+| [LICENCA.md](LICENCA.md) · [EULA.txt](EULA.txt) · [AVISOS-DE-TERCEIROS.md](AVISOS-DE-TERCEIROS.md) | licença e avisos |

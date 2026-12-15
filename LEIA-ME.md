@@ -255,7 +255,7 @@ O relatório traz o estilo usado, o que foi cortado pelo limite de tempo e a lis
 
 ## Precisa ter instalado
 Nada. O instalador já traz Python, bibliotecas, ffmpeg, Chromium e os modelos de transcrição —
-veja [INSTALAR.md](INSTALAR.md).
+veja [INSTALAR.md](docs/instalar.md).
 
 A única coisa a configurar é a **sua conta do Claude**, em **Minha conta…** na lateral: o app
 Claude logado na sua assinatura, ou a sua chave da API, ou nada (modo offline, zero tokens).
