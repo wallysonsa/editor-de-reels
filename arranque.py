@@ -83,11 +83,15 @@ def ativar() -> tuple[str, Path]:
     sys.path.insert(0, str(embutida))
     versao = "embutida"
     try:
+        # A busca é pela atribuição, não por qualquer linha que comece com CODIGO: a
+        # primeira dessas é a do docstring do versao.py, que não tem aspas, e o
+        # split('"')[1] estourava ali — o programa mostrava "embutida" no lugar do
+        # número da versão sempre que rodava sem atualização baixada.
+        import re
         texto = (embutida / "editor_reels" / "versao.py").read_text(encoding="utf-8")
-        for linha in texto.splitlines():
-            if linha.startswith("CODIGO"):
-                versao = linha.split('"')[1]
-                break
+        m = re.search(r'^CODIGO\s*=\s*"([^"]+)"', texto, re.M)
+        if m:
+            versao = m.group(1)
     except Exception:
         pass
     return versao, embutida

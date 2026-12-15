@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.11",
+  "codigo": "1.0.12",
   "runtime_minimo": "1.0.0",
-  "notas": "Dá para tirar um take inteiro do vídeo. Na aba Sequência, a barra de espaço (ou o clique duplo) na linha do take — a que mostra o nome do arquivo — tira todas as frases dele de uma vez, em vez de desmarcar uma a uma; apertando de novo o take volta exatamente com as frases que estavam marcadas, sem trazer de volta o que o plano já tinha descartado por tropeço ou repetição. A duração se recalcula na hora, sem reanalisar e sem gastar tokens: é só renderizar de novo. Os cards presos a uma frase que saiu são avisados no registro. Esvaziar a sequência inteira não trava mais a janela: o aviso vai para o registro e dá para devolver o que quiser."
+  "notas": "Checar atualizações passou a enxergar a versão nova na hora. O GitHub serve o arquivo de versão com cache de cinco minutos, e quem clicasse logo depois de uma publicação ouvia \"você já está na versão mais nova\" mesmo sem estar. Agora a checagem leva um carimbo de tempo na URL e pede no-cache. Se o zip do código vier atrasado enquanto o manifesto já está novo, a instalação é recusada com um aviso claro, em vez de guardar código velho numa pasta com nome de versão nova — o que deixaria o programa oferecendo a mesma atualização para sempre. De quebra, o número da versão volta a aparecer quando o programa roda sem atualização baixada: a leitura do versao.py parava na linha de comentário e mostrava \"embutida\"."
 }

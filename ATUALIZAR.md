@@ -52,6 +52,13 @@ O programa lê `empacotar/versao.json` do branch `main`. Enquanto você não mex
 arquivo, ninguém recebe atualização, mesmo que você já tenha dado `push` no código.
 Então dá para enviar código e só "liberar" depois, quando tiver testado.
 
+O GitHub serve esse arquivo com cache de cinco minutos. Da 1.0.12 em diante a checagem
+passa por cima do cache (carimbo de tempo na URL), então a versão nova aparece assim que
+você publica. Em versões anteriores, clicar logo depois do `push` podia responder "você
+já está na versão mais nova" — era só esperar um minuto e clicar de novo. E, se o zip
+vier atrasado enquanto o manifesto já está novo, o programa recusa a instalação e manda
+tentar de novo, em vez de guardar código velho numa pasta com nome de versão nova.
+
 ---
 
 ## O caminho raro: biblioteca nova

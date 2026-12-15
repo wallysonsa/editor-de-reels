@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -112,7 +113,14 @@ def verificar(timeout: int = 15) -> dict | None:
     """
     if not _host_ok(MANIFESTO):
         raise RuntimeError("Endereço do manifesto inválido.")
-    req = urllib.request.Request(MANIFESTO, headers={"User-Agent": "editor-de-reels"})
+    # O raw.githubusercontent serve o manifesto com max-age=300: durante uns cinco
+    # minutos depois de uma publicação, o cache ainda entrega a versão anterior e o
+    # programa responde "você já está na mais nova". O carimbo de tempo na URL e os
+    # cabeçalhos de no-cache fazem a checagem olhar sempre o arquivo de agora.
+    url = f"{MANIFESTO}?t={int(time.time())}"
+    req = urllib.request.Request(url, headers={"User-Agent": "editor-de-reels",
+                                               "Cache-Control": "no-cache",
+                                               "Pragma": "no-cache"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         info = json.loads(r.read().decode("utf-8"))
 
@@ -135,8 +143,6 @@ def instalar(info: dict, log=print) -> str:
             f"novo (este é o {arranque.versao_runtime()}). Baixe o instalador novo.")
 
     CODIGO_DIR.mkdir(parents=True, exist_ok=True)
-    alvo = CODIGO_DIR / str(info["codigo"])
-    _apagar(alvo)
 
     with tempfile.TemporaryDirectory(dir=str(CODIGO_DIR)) as tmp:
         tmp = Path(tmp)
@@ -155,6 +161,19 @@ def instalar(info: dict, log=print) -> str:
             z.extractall(extraido, members=membros)
 
         origem = next(p.parent for p in extraido.rglob("editor_reels/__init__.py"))
+        # Quem manda é o código que veio, não o manifesto: o zip também passa por cache,
+        # e instalar código velho numa pasta com nome novo deixaria o programa rodando a
+        # versão antiga e oferecendo a atualização para sempre.
+        baixada = _codigo_do_pacote(origem / "versao.py")
+        if baixada and _partes(baixada) < _partes(str(info["codigo"])):
+            raise RuntimeError(
+                f"O GitHub ainda está entregando a versão {baixada}, não a {info['codigo']} "
+                "(a cópia em cache dura alguns minutos). Espere um minuto e clique em "
+                "Checar atualizações de novo.")
+        if baixada:
+            info["codigo"] = baixada
+        alvo = CODIGO_DIR / str(info["codigo"])
+        _apagar(alvo)
         alvo.mkdir(parents=True)
         shutil.move(str(origem), str(alvo / "editor_reels"))
         (alvo / "versao.json").write_text(
@@ -164,6 +183,21 @@ def instalar(info: dict, log=print) -> str:
     _limpar_antigas(manter=2)
     log(f"Versão {info['codigo']} instalada. Feche e abra o programa para usá-la.")
     return str(info["codigo"])
+
+
+def _codigo_do_pacote(versao_py: Path) -> str:
+    """A versão escrita no código que acabou de ser baixado ("" se não der para ler).
+
+    Procura a atribuição, não qualquer linha que comece com CODIGO: a primeira
+    assim é a do docstring do versao.py ("CODIGO — sobe a cada mudança..."), que
+    não tem aspas nenhuma.
+    """
+    import re
+    try:
+        m = re.search(r'^CODIGO\s*=\s*"([^"]+)"', versao_py.read_text(encoding="utf-8"), re.M)
+        return m.group(1) if m else ""
+    except Exception:
+        return ""
 
 
 def _limpar_antigas(manter: int = 2) -> None:
