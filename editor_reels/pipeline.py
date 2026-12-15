@@ -180,11 +180,7 @@ class Job:
         if not trechos:
             # Sem isto o render montava "concat=n=0" e o ffmpeg respondia "Value 0.000000
             # for parameter 'n' out of range" — um erro que não dizia nada a quem usa.
-            raise RuntimeError(
-                "A sequência está sem nenhuma frase, então não há o que montar.\n\n"
-                "Na aba Sequência, marque ao menos uma frase com a barra de espaço (ou "
-                "clique duplo). Se a lista estiver vazia ou quase vazia, a transcrição "
-                "pegou pouca fala: confira se os takes têm áudio e rode Analisar de novo.")
+            raise RuntimeError(self._porque_vazio())
         for n in self.tl["notes"]:
             self.log("· " + n)
         self.log(f"Duração prevista: {self.tl['total']:.1f}s · {len(self.tl['cards'])} cards")
@@ -195,6 +191,54 @@ class Job:
                      "Sequência se as frases que você quer estão marcadas; se a lista estiver "
                      "curta demais, a transcrição pegou pouca fala desse take.")
         return self.tl
+
+    def _porque_vazio(self) -> str:
+        """Por que não sobrou nada para montar — a resposta muda com a causa.
+
+        Dizer sempre "marque uma frase na aba Sequência" não ajuda quando não existe
+        frase nenhuma para marcar: o arquivo pode nem ter sido reconhecido como fala,
+        ou a transcrição pode não ter achado palavra alguma.
+        """
+        takes = self.an.get("takes") or []
+        apoios = self.an.get("apoios") or []
+        frases = sum(len(t.get("frases") or []) for t in takes)
+
+        if not takes:
+            linhas = []
+            for c in self.clips:
+                if c.kind != "apoio":
+                    continue
+                if not c.extra.get("has_audio"):
+                    motivo = "não tem trilha de áudio"
+                elif c.extra.get("muda"):
+                    motivo = "a trilha está muda nos primeiros segundos"
+                else:
+                    motivo = "o nome tem uma palavra de B-roll (apoio, close, detalhe, insert…)"
+                linhas.append(f"  · {c.name} — {motivo}")
+            return ("Nenhum arquivo desta pasta foi reconhecido como fala, então não há "
+                    "áudio para o vídeo seguir.\n\n"
+                    + ("Os " + str(len(apoios)) + " arquivos entraram como B-roll:\n"
+                       + "\n".join(linhas) + "\n\n" if linhas else "")
+                    + "O programa monta o vídeo em cima da fala: ele precisa de pelo menos um "
+                    "take com alguém falando. Se há fala nesses arquivos, veja se o áudio foi "
+                    "exportado junto e se não está no mudo; se o nome tiver uma dessas palavras "
+                    "de B-roll, renomeie o arquivo e rode Analisar de novo.")
+
+        if not frases:
+            nomes = ", ".join(t["arquivo"] for t in takes[:4])
+            return (f"A transcrição não achou nenhuma palavra em {len(takes)} take(s) "
+                    f"({nomes}).\n\n"
+                    "O vídeo é montado a partir do que é falado, então sem fala reconhecida não "
+                    "há corte a fazer. Vale conferir, nessa ordem: o take tem voz audível (e não "
+                    "só música ou barulho do ambiente)? o áudio está no canal certo, e não num "
+                    "canal mudo? a fala é em português? Depois apague a pasta deste trabalho em "
+                    "Trabalhos recentes (o ✕) e rode Analisar de novo, para a transcrição não "
+                    "vir do cache.")
+
+        return ("A sequência está sem nenhuma frase marcada, então não há o que montar.\n\n"
+                f"Os takes têm {frases} frases transcritas. Na aba Sequência, marque ao menos "
+                "uma com a barra de espaço (ou clique duplo) — e confira se algum take inteiro "
+                "não ficou desmarcado.")
 
     def cut_signature(self) -> str:
         """Identifica o corte (sem os cards): se não mudou, o vídeo base é reaproveitado."""
