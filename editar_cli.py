@@ -8,7 +8,7 @@ programa e acompanha de fora.
 A interface gráfica não muda: este arquivo é novo e não é importado por ela.
 
     python editar_cli.py <pasta-de-brutos> [--trabalho NOME] [--offline]
-                         [--tipo produto|evento|dinamico] [--entregar DEST]
+                         [--tipo produto|evento|mudo|dinamico] [--entregar DEST]
 
 --offline faz o plano sem o Claude (zero tokens), para teste.
 O arquivo de status fica em `trabalhos/<NOME>/status.json` quando --trabalho é
@@ -302,8 +302,9 @@ def main(argv: list[str] | None = None) -> int:
                    help="Testa cada peça do programa nesta máquina e sai.")
     p.add_argument("--trabalho", default=None, help="Nome do trabalho para o arquivo de status.")
     p.add_argument("--offline", action="store_true", help="Plano sem o Claude (zero tokens).")
-    p.add_argument("--tipo", default=None, choices=["produto", "evento", "dinamico"],
-                   help="Estilo. Sem isso, o programa detecta.")
+    p.add_argument("--tipo", default=None,
+                   choices=["produto", "evento", "mudo", "dinamico"],
+                   help="Estilo (mudo = Sem áudio). Sem isso, o programa detecta.")
     p.add_argument("--entregar", default=None, help="Copia o resultado para esta pasta.")
     args = p.parse_args(argv)
 
