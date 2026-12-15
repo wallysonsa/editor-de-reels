@@ -24,16 +24,18 @@ A lateral mostra os quatro passos, os números do vídeo (duração, cards, trec
 Desmarque *Usar o Claude* para trabalhar offline, sem gastar nada: o plano sai de regras locais e você ajusta na revisão.
 
 ## Estilo do vídeo (botões da lateral)
-Três botões, que podem ser combinados:
+Quatro botões: três acabamentos, que se excluem, e um ritmo, que soma com qualquer um.
 
 | Botão | O que faz |
 |---|---|
 | **Produto** | o fluxo de sempre: cortes limpos e motion graphics no padrão aprovado |
 | **Evento** | acabamento documentário: cartelas sóbrias, apoio mais longo, câmera lenta no momento emotivo, sem efeito sonoro e vinheta da logo no fim |
-| **Dinâmico até 45 s** | ritmo rápido e teto de 45 segundos. Soma com Produto ou com Evento |
+| **Sem áudio** | Reels mudo: clipes curtos em corte rápido, zoom alternado e transição entre eles, sem trilha e sem legenda. A música você põe no CapCut |
+| **Dinâmico até 45 s** | ritmo rápido e teto de 45 segundos. Soma com qualquer um dos três |
 
-Produto e Evento se excluem; **Dinâmico até 45 s** se soma a qualquer um dos dois. Ao escolher a
-pasta, o programa já marca Produto ou Evento pelo nome dos arquivos — é só conferir.
+Produto, Evento e Sem áudio se excluem; **Dinâmico até 45 s** se soma a qualquer um deles. Ao
+escolher a pasta, o programa já marca Produto ou Evento pelo nome dos arquivos — é só conferir.
+**Sem áudio** nunca vem marcado sozinho: é escolha sua.
 
 ### O que o Evento faz de diferente
 É um acabamento inteiro, não só um aviso ao Claude. Vale para qualquer cobertura de evento —
@@ -53,6 +55,29 @@ câmera, B-roll e fotos do dia. O acabamento é do formato; o conteúdo sai do q
 | Efeito sonoro | whoosh, tick e rise | nenhum — a música você põe no CapCut |
 | Volume | loudnorm numa passada | mede e aplica ganho fixo + limitador, para não comer a fala do fecho |
 | Fim | acaba no último frame | dissolve de 0,42 s para a vinheta da logo, 3,3 s |
+
+### Sem áudio (Reels mudo)
+Para material em que não há fala, ou em que a fala não interessa: cobertura, bastidor,
+making-of, produto em uso, antes e depois. O vídeo sai **sem trilha nenhuma e sem legenda** —
+a música entra depois, no CapCut, e o corte já está no ritmo dela.
+
+- **Não transcreve.** O Whisper nem roda, então a análise acaba em segundos em vez de minutos.
+- **Clipes curtos:** 1,6 a 3,2 s cada, com os tempos alternando (longo, curto, médio, curto) —
+  dois clipes seguidos nunca têm a mesma duração, que é o que faz o corte parecer montado.
+  O primeiro e o último respiram um pouco mais (2,8 s e 3,0 s).
+- **Zoom alternado:** um clipe entra fechando, o seguinte abrindo, 12% em cada um.
+- **Transição entre todos:** 0,30 s, alternando dissolve com varreduras (`smoothleft`,
+  `smoothup`, `smoothright`, `circleopen`).
+- **Ordem decidida pelo Claude:** ele recebe uma miniatura de cada clipe e devolve a ordem —
+  abre no plano que situa o lugar, alterna aberto/médio/detalhe e guarda a imagem mais forte
+  para o fim. Também escolhe quais clipes ganham um tempo a mais, quais entram em câmera lenta
+  (0,75×) e o texto da cartela de abertura. Com o Claude desligado, fica a ordem da pasta.
+- **Acabamento do Evento:** mesma grade de cor, mesma cartela discreta e a mesma vinheta da
+  logo no fim.
+- No relatório saem a ordem final, o sentido do zoom de cada clipe e as transições usadas.
+
+O arquivo sai com uma faixa de áudio em silêncio, porque muito aplicativo não toca um mp4 sem
+faixa nenhuma. É silêncio de verdade (−91 dB), não som de ambiente baixo.
 
 ### Evento sem fala (compilado)
 Nem todo evento tem depoimento: às vezes são três clipes do dia, com o som do ambiente e

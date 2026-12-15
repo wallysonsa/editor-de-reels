@@ -444,51 +444,114 @@ def clipes(an: dict) -> list[dict]:
     return out
 
 
+def _ordem(an: dict, plan: dict) -> list[dict]:
+    """Os clipes na ordem do plano, sem os que ele deixou de fora."""
+    pecas = {c["id"]: c for c in clipes(an)}
+    fora = set(plan.get("fora") or [])
+    ordem = [i for i in (plan.get("ordem") or []) if i in pecas and i not in fora]
+    ordem += [i for i in pecas if i not in ordem and i not in fora]
+    return [pecas[i] for i in ordem]
+
+
+# Ritmo do estilo sem áudio: os clipes do meio não podem ter todos o mesmo tempo,
+# senão o vídeo vira um relógio. Este ciclo alterna longo/curto/médio/curto.
+RITMO = (1.0, 0.58, 0.80, 0.64)
+
+
+def _duracoes_rapidas(pecas: list[dict], plan: dict, est: dict) -> list[float]:
+    """Um tempo para cada clipe: abertura e fecho respiram, o meio alterna."""
+    lo, hi = est["clipe_dur"]
+    destaques = set(plan.get("destaques") or [])
+    n = len(pecas)
+    out = []
+    for i, c in enumerate(pecas):
+        if i == 0 and n > 1:
+            d = est.get("clipe_abertura", hi)
+        elif i == n - 1 and n > 2:
+            d = est.get("clipe_fecho", hi)
+        else:
+            d = lo + (hi - lo) * RITMO[i % len(RITMO)]
+        if c["id"] in destaques:
+            d += 0.8                      # o clipe que o plano destacou fica mais na tela
+        out.append(max(lo, d))
+    return out
+
+
 def build_mudo(an: dict, plan: dict, clips_info: dict, est: dict | None = None) -> dict:
-    """Linha do tempo de um compilado sem fala: cada clipe por vez, com o som dele."""
+    """Linha do tempo de um compilado: um clipe por vez, na ordem do plano.
+
+    Serve a dois estilos. No Evento sem fala cada clipe entra inteiro (até 10 s) com o
+    som do ambiente. No estilo Sem áudio o corte é rápido: clipes curtos com tempos
+    alternados, zoom trocando de sentido a cada um e dissolve entre eles.
+    """
     est = est or estilo.resolver(["evento"])
-    pecas = clipes(an)
+    pecas = _ordem(an, plan)
+    rapido = bool(est.get("clipe_dur"))
+    trans = float(est.get("transicao") or 0.0) if rapido else 0.0
     if not pecas:
         return {"items": [], "words": [], "total": 0.0, "notes": ["Nenhum vídeo na pasta."],
                 "estilo": dict(est), "cortados": [], "cards": []}
 
-    # cada clipe entra inteiro, até o teto; se houver limite de duração, encolhe todos juntos
-    duracoes = []
-    for c in pecas:
-        ini = CLIPE_INICIO if c["dur"] > 4 else 0.0
-        duracoes.append(max(0.5, min(c["dur"] - ini - 0.05, CLIPE_MAX)))
-    limite = est.get("dur_max")
     notes = []
-    if limite and sum(duracoes) > limite - config.DUR_FOLGA:
-        alvo = limite - config.DUR_FOLGA
+    if rapido:
+        duracoes = _duracoes_rapidas(pecas, plan, est)
+    else:
+        duracoes = []
+        for c in pecas:
+            ini = CLIPE_INICIO if c["dur"] > 4 else 0.0
+            duracoes.append(max(0.5, min(c["dur"] - ini - 0.05, CLIPE_MAX)))
+    # o tempo na tela de n clipes com dissolve é a soma menos as emendas
+    limite = est.get("dur_max")
+    if limite and sum(duracoes) - trans * (len(duracoes) - 1) > limite - config.DUR_FOLGA:
+        alvo = limite - config.DUR_FOLGA + trans * (len(duracoes) - 1)
         fator = alvo / sum(duracoes)
         duracoes = [max(CLIPE_MIN, d * fator) for d in duracoes]
         notes.append(f"Compilado encurtado para caber em {limite:.0f}s: cada clipe ficou com "
-                     f"{duracoes[0]:.1f}s em média.")
+                     f"{sum(duracoes) / len(duracoes):.1f}s em média.")
 
-    items, offset = [], 0.0
-    for c, d in zip(pecas, duracoes):
+    lentos = set(plan.get("lentos") or [])
+    vel = est.get("lento") if rapido else None
+    items, offset, fim = [], 0.0, 0.0
+    for i, (c, d) in enumerate(zip(pecas, duracoes)):
         info = clips_info.get(c["path"]) or {"width": config.OUT_H, "height": config.OUT_W}
+        v = vel if (vel and c["id"] in lentos) else None
         ini = CLIPE_INICIO if c["dur"] > 4 else 0.0
-        d = snap(min(d, c["dur"] - ini - 0.05))
-        if d < 0.5:
-            notes.append(f"{c['arquivo']} ficou de fora: tem menos de meio segundo aproveitável.")
+        # em câmera lenta a tela mostra mais tempo do que o trecho lido da fonte
+        sobra = max(0.0, c["dur"] - ini - 0.05)
+        d = snap(min(d, sobra / (v or 1.0)))
+        if d < (CLIPE_MIN if rapido else 0.5):
+            notes.append(f"{c['arquivo']} ficou de fora: é curto demais para este corte.")
             continue
-        # o caminho de narração do render já faz o que precisamos: áudio do próprio
-        # arquivo e imagem dele com push-in, recortada no centro
+        emenda = trans if items else 0.0          # o primeiro não tem com quem cruzar
+        offset = max(0.0, fim - emenda)
         items.append({"kind": "narracao", "take": c["id"], "arquivo": c["arquivo"],
                       "path": c["path"], "intervals": [(snap(ini), snap(ini + d))],
                       "offset": round(offset, 4), "dur": d, "face": None,
                       "src_w": info["width"], "src_h": info["height"],
                       "mudo": not info.get("audio", True),
-                      "apoios": [{"id": c["id"], "path": c["path"], "start": ini, "dur": d}]})
-        if not info.get("audio", True):
+                      "apoios": [{"id": c["id"], "path": c["path"], "start": ini, "dur": d,
+                                  **({"vel": v} if v else {}),
+                                  **({"zoom": _zoom(i, est)} if rapido else {})}]})
+        if not info.get("audio", True) and not est.get("sem_audio"):
             notes.append(f"{c['arquivo']} não tem trilha de áudio: entra em silêncio.")
-        offset += d
-    tl = {"items": items, "words": [], "total": round(offset, 4), "notes": notes,
+        fim = offset + d
+    tl = {"items": items, "words": [], "total": round(fim, 4), "notes": notes,
           "estilo": dict(est), "cortados": [], "mudo": True}
+    if trans and len(items) > 1:
+        tipos = est.get("transicoes") or ("fade",)
+        tl["trans"] = {"dur": trans,
+                       "tipos": [tipos[k % len(tipos)] for k in range(len(items) - 1)]}
+        notes.append(f"{len(items)} clipes com {trans:.2f}s de transição entre eles "
+                     f"({', '.join(dict.fromkeys(tl['trans']['tipos']))}).")
+    if est.get("sem_audio"):
+        notes.append("Sem áudio e sem legenda: ponha a trilha no CapCut.")
     tl["cards"] = cards_mudo(plan, tl, est)
     return tl
+
+
+def _zoom(i: int, est: dict) -> dict:
+    """Sentido do zoom deste clipe: entra fechando, o seguinte abrindo."""
+    return {"modo": "in" if i % 2 == 0 else "out", "amt": float(est.get("zoom") or 0.07)}
 
 
 def cards_mudo(plan: dict, tl: dict, est: dict) -> list[dict]:

@@ -148,18 +148,34 @@ def contact_sheet(items: list[tuple[str, str, float]], out: Path, cols: int = 4,
 
 
 # ---------------------------------------------------------------- análise completa
-def analyze(job_dir: Path, clips: list[media.Clip], job_name: str, progress=lambda m, p: None) -> dict:
+def analyze(job_dir: Path, clips: list[media.Clip], job_name: str, progress=lambda m, p: None,
+            mudo: bool = False) -> dict:
+    """Transcreve e mede os takes. Com mudo=True pula a transcrição inteira.
+
+    No estilo Sem áudio ninguém vai ler uma palavra do que foi dito: rodar o Whisper
+    ali é só espera. Os takes entram sem frase, e a folha de miniaturas passa a
+    mostrar TODOS os clipes, porque é por ela que o Claude escolhe a ordem.
+    """
     work = job_dir / "analise"
     work.mkdir(exist_ok=True)
     cache = work / "analise.json"
     if cache.exists():
-        return media.load_json(cache)
+        velho = media.load_json(cache)
+        # análise sem transcrição não serve para um estilo que corta pela fala (e
+        # vice-versa: trocar de estilo não pode reaproveitar a análise errada)
+        if bool(velho.get("mudo")) == bool(mudo):
+            return velho
 
     from . import memory
     prompt = memory.whisper_prompt(job_name)
     takes, apoios = [], []
     spoken = [c for c in clips if c.kind in ("fala", "narracao")]
     for i, c in enumerate(spoken):
+        tid = f"T{c.order}" + ("N" if c.kind == "narracao" else "")
+        if mudo:
+            takes.append({"id": tid, "arquivo": c.name, "path": c.path, "tipo": c.kind,
+                          "dur": round(c.duration, 3), "frases": [], "rosto": None})
+            continue
         progress(f"Transcrevendo {c.name}", 0.05 + 0.6 * i / max(1, len(spoken)))
         wav = media.extract_audio(c.path, work / f"{c.stem}.wav")
         words = transcribe(wav, prompt)
@@ -167,7 +183,6 @@ def analyze(job_dir: Path, clips: list[media.Clip], job_name: str, progress=lamb
         audio, sr = media.load_wav(wav)
         env = rms_env(audio, sr)
         refine_words(words, env, threshold(env))
-        tid = f"T{c.order}" + ("N" if c.kind == "narracao" else "")
         take = {"id": tid, "arquivo": c.name, "path": c.path, "tipo": c.kind, "dur": round(c.duration, 3),
                 "frases": phrases(words, tid), "rosto": None}
         if c.kind == "fala":
@@ -179,9 +194,11 @@ def analyze(job_dir: Path, clips: list[media.Clip], job_name: str, progress=lamb
         apoios.append({"id": f"A{c.order}", "arquivo": c.name, "path": c.path, "dur": round(c.duration, 3)})
 
     sheet = None
-    if apoios:
-        sheet = contact_sheet([(a["id"], a["path"], a["dur"] / 2) for a in apoios], work / "apoios.jpg")
-    res = {"takes": takes, "apoios": apoios, "apoios_sheet": str(sheet) if sheet else None}
+    minis = (takes + apoios) if mudo else apoios
+    if minis:
+        sheet = contact_sheet([(a["id"], a["path"], a["dur"] / 2) for a in minis], work / "apoios.jpg")
+    res = {"takes": takes, "apoios": apoios, "apoios_sheet": str(sheet) if sheet else None,
+           "mudo": bool(mudo)}
     media.save_json(res, cache)
     progress("Análise concluída", 0.95)
     return res

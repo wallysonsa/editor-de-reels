@@ -110,21 +110,28 @@ def _speech_audio(it: dict, idx: int, fade: float = config.AUDIO_FADE) -> list[s
 
 
 def _broll_filter(bi: int, path: str, start: float, frames: int, label: str,
-                  vel: float | None = None) -> str:
-    """Apoio com push-in suave, recortado no centro e com contagem de frames exata.
+                  vel: float | None = None, zoom: dict | None = None) -> str:
+    """Apoio com zoom suave, recortado no centro e com contagem de frames exata.
 
     Com "vel" (ex.: 0.82) a peça entra em câmera lenta: o trecho lido da fonte é
     mais curto que o tempo que ela ocupa na tela, e o setpts estica os tempos.
+    Com "zoom" o sentido muda: {"modo": "in"|"out", "amt": 0.12} fecha ou abre o
+    enquadramento ao longo da peça — alternar os dois é o que dá ritmo ao corte mudo.
     """
     info = media.probe(Path(path))
     cw, ch, x, y = _center_box(info["width"], info["height"])
     dur = frames / FPS
     v = vel or 1.0
     pts = "PTS-STARTPTS" if not vel else f"(PTS-STARTPTS)/{v}"
+    amt = float((zoom or {}).get("amt", 0.07))
+    if (zoom or {}).get("modo") == "out":
+        z = f"{1 + amt:.3f}-{amt:.3f}*on/{frames}"      # começa fechado e abre
+    else:
+        z = f"1+{amt:.3f}*on/{frames}"                  # push-in, o padrão
     return (f"[{bi}:v]trim={start}:{start + dur * v + 0.3},setpts={pts},"
             f"crop={cw}:{ch}:{x}:{y},scale={W * 2}:{H * 2}:flags=lanczos,"
-            f"zoompan=z='1+0.07*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
-            f"trim=end_frame={frames},setpts=PTS-STARTPTS,setsar=1[{label}]")
+            f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
+            f"trim=end_frame={frames},setpts=PTS-STARTPTS,settb=AVTB,setsar=1[{label}]")
 
 
 def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None = None,
@@ -133,6 +140,7 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None
     est = est or tl.get("estilo") or estilo.resolver([])
     fade = est.get("audio_fade", config.AUDIO_FADE)
     inputs, filters, afilters, vlabels, alabels = [], [], [], [], []
+    vdur: list[float] = []          # tempo de cada peça (só o compilado usa)
     idx = 0
     for it in tl["items"]:
         if it["kind"] == "fala":
@@ -182,21 +190,42 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None
                 idx += 1
                 frames = max(2, int(round(pc["dur"] * FPS)))
                 filters.append(_broll_filter(bi, pc["path"], pc["start"], frames, f"bv{bi}",
-                                             pc.get("vel")))
+                                             pc.get("vel"), pc.get("zoom")))
                 vlabels.append(f"[bv{bi}]")
+                vdur.append(frames / FPS)
     n = len(vlabels)
     if not n or not alabels:
         # Rede de segurança: o concat do ffmpeg exige n >= 1, e com n=0 ele falha com
         # "Result too large", que não ajuda ninguém. Quem chama já devia ter barrado.
         raise RuntimeError("Não há nenhum trecho para montar o vídeo. "
                            "Marque ao menos uma frase na aba Sequência.")
-    filters.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[vc]")
+    trans = tl.get("trans") if len(vlabels) > 1 else None
+    if trans and len(vdur) == len(vlabels):
+        # um clipe cruza com o seguinte em vez de cortar seco: cada xfade come
+        # "dur" segundos, então o offset anda sobre o que já foi montado
+        d = float(trans["dur"])
+        tipos = trans.get("tipos") or ["fade"]
+        atual, acc = vlabels[0], vdur[0]
+        for k, lbl in enumerate(vlabels[1:]):
+            saida = f"[xf{k}]"
+            filters.append(f"{atual}{lbl}xfade=transition={tipos[k % len(tipos)]}:"
+                           f"duration={d:.3f}:offset={max(0.0, acc - d):.4f}{saida}")
+            acc = acc + vdur[k + 1] - d
+            atual = saida
+        filters.append(f"{atual}null[vc]")
+    else:
+        filters.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[vc]")
     afilters.append("".join(alabels) + f"concat=n={len(alabels)}:v=0:a=1[ac]")
     # imagem congelada no fim, para a vinheta entrar por dissolve e não por corte seco
     cauda = vinheta.DISSOLVE if est.get("vinheta") else 0.0
     tpad = f",tpad=stop_mode=clone:stop_duration={cauda}" if cauda else ""
     filters.append(f"[vc]{est.get('cor') or config.COLOR_FILTER}{tpad}[vout]")
-    if est.get("loudnorm_estatico"):
+    if est.get("sem_audio"):
+        # entrega sem trilha: silêncio do tamanho exato do vídeo. O ffmpeg ainda
+        # precisa de uma faixa de áudio para o mp4 tocar em todo lugar.
+        afilters = [f"anullsrc=r=48000:cl=stereo,atrim=0:{tl['total'] + cauda:.4f},"
+                    f"asetpts=PTS-STARTPTS,{AFORMATO}[aout]"]
+    elif est.get("loudnorm_estatico"):
         # Mede primeiro e aplica ganho fixo: o loudnorm de uma passada tem buffer e
         # come os últimos segundos — justo onde está a fala de fecho.
         ganho = _ganho(inputs, afilters, log, ambiente=bool(tl.get("mudo")))

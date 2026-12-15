@@ -141,6 +141,107 @@ def _compact_input(job_name: str, an: dict) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ estilo sem áudio
+# Aqui não há texto: o Claude decide só a ORDEM dos clipes (que é o storytelling),
+# quais merecem um tempo a mais, qual entra em câmera lenta e o texto da cartela.
+PLAN_SCHEMA_MUDO = {
+    "type": "object", "additionalProperties": False,
+    "required": ["ordem", "titulo", "subtitulo", "destaques", "lentos", "fora", "paleta",
+                 "observacoes"],
+    "properties": {
+        "ordem": _arr,                 # ids na ordem em que entram (T1, A2, ...)
+        "titulo": _str, "subtitulo": _str, "observacoes": _str,
+        "destaques": _arr,             # clipes que ganham um tempo a mais na tela
+        "lentos": _arr,                # clipes que entram em câmera lenta
+        "fora": _arr,                  # clipes que não entram (tremido, repetido, escuro)
+        "paleta": {"type": "object", "additionalProperties": False,
+                   "required": ["primaria", "secundaria"],
+                   "properties": {"primaria": _str, "secundaria": _str}},
+    },
+}
+
+SISTEMA_MUDO = """Você monta a ordem de um Reels vertical 9:16 SEM ÁUDIO e SEM LEGENDA: só imagem, cortes rápidos, zoom e transições. A trilha entra depois, fora do programa. Ninguém vai ler nem ouvir nada — a história tem de ser contada pela sequência das imagens.
+
+Você recebe a lista dos clipes (id, arquivo, duração) e uma folha com uma miniatura rotulada de cada um. Olhe as miniaturas: é delas que sai a ordem.
+
+ORDEM: é o trabalho principal. Abra com o plano que situa o lugar (o mais aberto, o que mostra onde a coisa acontece), siga variando o enquadramento — aberto, médio, detalhe — para dois clipes seguidos nunca parecerem o mesmo, e guarde para o fim a imagem mais forte (gente junta, resultado pronto, rosto, abraço, entrega). Repetição de enquadramento cansa em 2 segundos; alternar é o que dá ritmo.
+
+"destaques": os 1 a 3 clipes que merecem um tempo a mais na tela (a imagem que vale ser vista). "lentos": os que ficam melhores em câmera lenta — movimento, gente, emoção; deixe [] se nenhum. "fora": clipe tremido, escuro, repetido ou que não acrescenta — só use quando sobrar material.
+
+"titulo" e "subtitulo": a cartela de abertura, discreta no canto. Título em 2 a 5 palavras, subtítulo opcional em caixa alta com 2 a 4 palavras. Não escreva nome de pessoa, cargo nem ano. Se as imagens não disserem com clareza o que é, deixe os dois vazios: cartela errada é pior do que nenhuma.
+
+PALETA: a cor que domina as imagens. Ela pinta a barra da cartela e o fundo da vinheta final — escolha um tom que funcione atrás de uma logo branca."""
+
+
+def plan_mudo_claude(job_dir: Path, job_name: str, an: dict, log=print,
+                     est: dict | None = None) -> dict:
+    """Ordem e cartela decididas pelo Claude, olhando as miniaturas dos clipes."""
+    caminho, detalhe = conta.resolver()
+    if caminho == "offline":
+        raise RuntimeError(f"Claude não disponível: {detalhe}.")
+    pecas = timeline_clipes(an)
+    linhas = [f"TRABALHO: {job_name}", f"{len(pecas)} clipes, sem áudio aproveitável:"]
+    for c in pecas:
+        linhas.append(f"- {c['id']} · {c['arquivo']} · {c['dur']:.1f}s")
+    if est and est.get("dur_max"):
+        linhas.append(f"O vídeo tem de caber em {est['dur_max']:.0f} s no total: "
+                      "corte os clipes que menos acrescentam em \"fora\".")
+    linhas.append("Devolva a ordem de TODOS os clipes que entram, usando os ids acima.")
+    prompt = "\n".join(linhas)
+    sheet = an.get("apoios_sheet")
+    (job_dir / "analise" / "prompt.txt").write_text(prompt, encoding="utf-8")
+    t0 = time.time()
+    log(f"Pedindo a ordem dos clipes ao Claude ({conta.descrever()})...")
+    if caminho == "api":
+        bruto, tokens = _plano_via_api(detalhe, prompt, sheet, est, job_dir,
+                                       schema=PLAN_SCHEMA_MUDO, sistema=SISTEMA_MUDO)
+    else:
+        bruto, tokens = _plano_via_claude_code(detalhe, prompt, sheet, est, job_dir,
+                                               schema=PLAN_SCHEMA_MUDO, sistema=SISTEMA_MUDO)
+    plan = plan_mudo(job_name, an, est)
+    plan.update(_ordem_valida(bruto, pecas, log))
+    pal = bruto.get("paleta") or {}
+    if _hex_ok(pal.get("primaria")) and _hex_ok(pal.get("secundaria")):
+        plan["paleta"] = {"primaria": pal["primaria"], "secundaria": pal["secundaria"]}
+    plan["cards"][0]["titulo"] = (bruto.get("titulo") or "").strip() or job_name
+    plan["cards"][0]["subtitulo"] = (bruto.get("subtitulo") or "").strip()
+    if not (bruto.get("titulo") or "").strip():
+        plan["cards"] = []          # o Claude não soube o que escrever: melhor sem cartela
+    plan["observacoes"] = (bruto.get("observacoes") or "").strip() or plan["observacoes"]
+    plan["_origem"] = {"fonte": caminho, "modelo": config.CLAUDE_MODEL, "tokens": tokens,
+                       "segundos": round(time.time() - t0, 1)}
+    log(f"Ordem recebida ({tokens:,} tokens, {time.time() - t0:.0f}s).".replace(",", "."))
+    return plan
+
+
+def _hex_ok(v) -> bool:
+    return isinstance(v, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", v.strip() or "") is not None
+
+
+def _ordem_valida(bruto: dict, pecas: list[dict], log=lambda m: None) -> dict:
+    """Confere a ordem que veio do Claude: só ids que existem, sem repetir, sem perder clipe.
+
+    Um id inventado ou um clipe esquecido não pode derrubar a montagem — o que sobra
+    volta para o fim, na ordem da pasta, e o usuário vê isso no relatório.
+    """
+    validos = [c["id"] for c in pecas]
+    fora = [i for i in (bruto.get("fora") or []) if i in validos]
+    ordem, vistos = [], set()
+    for i in bruto.get("ordem") or []:
+        if i in validos and i not in vistos and i not in fora:
+            ordem.append(i)
+            vistos.add(i)
+    sobra = [i for i in validos if i not in vistos and i not in fora]
+    if sobra:
+        log(f"O Claude não citou {len(sobra)} clipe(s): entraram no fim, na ordem da pasta.")
+        ordem += sobra
+    if not ordem:                     # resposta inútil: fica a ordem da pasta
+        ordem, fora = validos, []
+    return {"ordem": ordem, "fora": fora,
+            "destaques": [i for i in (bruto.get("destaques") or []) if i in ordem],
+            "lentos": [i for i in (bruto.get("lentos") or []) if i in ordem]}
+
+
 def plan_with_claude(job_dir: Path, job_name: str, an: dict, log=print,
                      est: dict | None = None) -> dict:
     """Pede o plano criativo pelo caminho que esta máquina tem (assinatura ou chave da API)."""
@@ -164,17 +265,19 @@ def plan_with_claude(job_dir: Path, job_name: str, an: dict, log=print,
 
 
 def _plano_via_claude_code(exe: str, prompt: str, sheet: str | None, est: dict | None,
-                           job_dir: Path) -> tuple[dict, int]:
+                           job_dir: Path, schema: dict | None = None,
+                           sistema: str | None = None) -> tuple[dict, int]:
     """Caminho da assinatura: o Claude Code logado nesta máquina."""
     tools = []
     if sheet:
-        prompt += f"\n\nAntes de decidir, leia a imagem com as miniaturas dos apoios: {sheet}"
+        prompt += f"\n\nAntes de decidir, leia a imagem com as miniaturas: {sheet}"
         tools = ["Read"]
     (job_dir / "analise" / "prompt.txt").write_text(prompt, encoding="utf-8")
-    cmd = [exe, "-p", "--model", config.CLAUDE_MODEL, "--system-prompt", system_prompt(est),
+    cmd = [exe, "-p", "--model", config.CLAUDE_MODEL,
+           "--system-prompt", sistema or system_prompt(est),
            "--tools", ",".join(tools) if tools else "", "--strict-mcp-config", "--disable-slash-commands",
            "--setting-sources", "", "--no-session-persistence", "--exclude-dynamic-system-prompt-sections",
-           "--output-format", "json", "--json-schema", json.dumps(PLAN_SCHEMA)]
+           "--output-format", "json", "--json-schema", json.dumps(schema or PLAN_SCHEMA)]
     if tools:
         cmd += ["--allowedTools", "Read", "--add-dir", str(job_dir)]
     env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "ANTHROPIC_API_KEY")}
@@ -195,7 +298,8 @@ def _plano_via_claude_code(exe: str, prompt: str, sheet: str | None, est: dict |
 
 
 def _plano_via_api(chave: str, prompt: str, sheet: str | None, est: dict | None,
-                   job_dir: Path) -> tuple[dict, int]:
+                   job_dir: Path, schema: dict | None = None,
+                   sistema: str | None = None) -> tuple[dict, int]:
     """Caminho da chave: a Messages API, com o esquema do plano garantido pela própria API."""
     import anthropic
 
@@ -204,16 +308,16 @@ def _plano_via_api(chave: str, prompt: str, sheet: str | None, est: dict | None,
         imagem = base64.standard_b64encode(Path(sheet).read_bytes()).decode("ascii")
         conteudo.append({"type": "image", "source": {"type": "base64",
                                                      "media_type": "image/jpeg", "data": imagem}})
-        prompt += "\n\nAs miniaturas rotuladas dos apoios estão na imagem anexada."
+        prompt += "\n\nAs miniaturas rotuladas estão na imagem anexada."
     conteudo.append({"type": "text", "text": prompt})
 
     cliente = anthropic.Anthropic(api_key=chave, timeout=900.0, max_retries=2)
     r = cliente.messages.create(
         model=config.CLAUDE_MODEL,
         max_tokens=16000,
-        system=system_prompt(est),
+        system=sistema or system_prompt(est),
         output_config={"effort": "high",
-                       "format": {"type": "json_schema", "schema": PLAN_SCHEMA}},
+                       "format": {"type": "json_schema", "schema": schema or PLAN_SCHEMA}},
         messages=[{"role": "user", "content": conteudo}],
     )
     (job_dir / "analise" / "claude_resposta.json").write_text(r.to_json(), encoding="utf-8")
@@ -356,6 +460,12 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
             "_origem": {"fonte": "offline", "tokens": 0}}
 
 
+def timeline_clipes(an: dict) -> list[dict]:
+    """Atalho para timeline.clipes sem import circular no topo do módulo."""
+    from . import timeline
+    return timeline.clipes(an)
+
+
 def plan_mudo(job_name: str, an: dict, est: dict | None = None) -> dict:
     """Plano de um evento sem fala: não há o que o Claude decida sobre um texto que não existe.
 
@@ -369,9 +479,11 @@ def plan_mudo(job_name: str, an: dict, est: dict | None = None) -> dict:
     abertura = {"tipo": "cartela", "frase": "", "palavra": "", "pilula": "",
                 "titulo": job_name, "subtitulo": "", "destaque": "", "itens": [],
                 "palavras_itens": [], "ate_frase": "", "t": 0.8}
+    ids = [c["id"] for c in timeline_clipes(an)]
     return {"produto": job_name, "loja": "", "paleta": {"primaria": p1, "secundaria": p2},
             "sequencia": [], "cards": [abertura], "prioridades": [], "correcoes": [],
             "removidos": [], "lentos": [], "mudo": True,
+            "ordem": ids, "fora": [], "destaques": [],
             "observacoes": ("Nenhuma fala foi reconhecida nos arquivos, então o vídeo saiu como "
                             "compilado: os clipes em ordem, com o som do ambiente. Troque o texto "
                             "da cartela na aba Cards."),

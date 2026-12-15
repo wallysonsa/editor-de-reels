@@ -139,13 +139,35 @@ class Job:
 
     def analyze(self):
         self.progress("Analisando takes", 0.05)
-        self.an = analysis.analyze(self.dir, self.clips, self.name, self.progress)
+        mudo = bool(self.est.get("mudo"))
+        if mudo:
+            self.log("Estilo Sem áudio: pulando a transcrição — nada do que foi dito entra "
+                     "no vídeo, então não há o que transcrever.")
+        self.an = analysis.analyze(self.dir, self.clips, self.name, self.progress, mudo=mudo)
         self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps,
                                     "audio": bool(c.extra.get("has_audio"))} for c in self.clips}
         return self.an
 
     def make_plan(self, use_claude: bool = True) -> dict:
         self.progress("Montando o plano criativo", 0.4)
+        if self.est.get("mudo"):
+            # Estilo Sem áudio: o corte é sempre um compilado. O Claude só decide a
+            # ordem dos clipes (olhando as miniaturas) e o texto da cartela.
+            n = len(timeline.clipes(self.an))
+            if use_claude:
+                try:
+                    self.plan = planner.plan_mudo_claude(self.dir, self.name, self.an, self.log,
+                                                         self.est)
+                except Exception as e:
+                    self.log(f"Claude indisponível ({e}). Fica a ordem da pasta.")
+                    self.plan = planner.plan_mudo(self.name, self.an, self.est)
+            else:
+                self.plan = planner.plan_mudo(self.name, self.an, self.est)
+            dentro = len(self.plan.get("ordem") or []) or n
+            self.log(f"Montagem sem áudio: {dentro} clipe(s) em corte rápido, com zoom e "
+                     "transição. Sem trilha e sem legenda — a música entra no CapCut.")
+            media.save_json(self.plan, self.dir / "plano.json")
+            return self.plan
         if timeline.sem_fala(self.an) and self.est.get("doc"):
             # Evento sem nenhuma fala: não há texto para o Claude ler nem frase para
             # cortar. Em vez de parar, o vídeo vira um compilado dos clipes.
@@ -241,7 +263,9 @@ class Job:
                     + "O programa monta o vídeo em cima da fala: ele precisa de pelo menos um "
                     "take com alguém falando. Se há fala nesses arquivos, veja se o áudio foi "
                     "exportado junto e se não está no mudo; se o nome tiver uma dessas palavras "
-                    "de B-roll, renomeie o arquivo e rode Analisar de novo.")
+                    "de B-roll, renomeie o arquivo e rode Analisar de novo.\n\n"
+                    "Se não há fala nenhuma mesmo — é só imagem —, marque o estilo "
+                    "Sem áudio: ele monta o Reels só com as imagens, em corte rápido.")
 
         if not frases:
             nomes = ", ".join(t["arquivo"] for t in takes[:4])
@@ -252,7 +276,9 @@ class Job:
                     "só música ou barulho do ambiente)? o áudio está no canal certo, e não num "
                     "canal mudo? a fala é em português? Depois apague a pasta deste trabalho em "
                     "Trabalhos recentes (o ✕) e rode Analisar de novo, para a transcrição não "
-                    "vir do cache.")
+                    "vir do cache.\n\n"
+                    "Se os takes não têm fala mesmo, marque o estilo Sem áudio: ele monta o "
+                    "Reels só com as imagens, em corte rápido, sem trilha e sem legenda.")
 
         return ("A sequência está sem nenhuma frase marcada, então não há o que montar.\n\n"
                 f"Os takes têm {frases} frases transcritas. Na aba Sequência, marque ao menos "
@@ -263,7 +289,9 @@ class Job:
         """Identifica o corte (sem os cards): se não mudou, o vídeo base é reaproveitado."""
         data = [{k: it.get(k) for k in ("kind", "take", "intervals", "boxes", "apoios", "cutaways")} for it in self.tl["items"]]
         # a grade de cor, o fade e a cauda da vinheta também moram no vídeo base
-        data.append({k: self.est.get(k) for k in ("cor", "audio_fade", "vinheta", "loudnorm_estatico")})
+        data.append({k: self.est.get(k) for k in ("cor", "audio_fade", "vinheta",
+                                                  "loudnorm_estatico", "sem_audio")})
+        data.append(self.tl.get("trans"))
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def cards_signature(self) -> str:
@@ -335,7 +363,8 @@ class Job:
         words = analysis.transcribe(wav, model=config.WHISPER_MODEL_CHECK) if self.tl["words"] else []
         missing = self._missing_words(words) if self.tl["words"] else []
         audio, sr = media.load_wav(wav)
-        lufs = self._loudness(audio)
+        # entrega sem trilha: medir loudness de silêncio só devolve -inf
+        lufs = float("nan") if self.est.get("sem_audio") else self._loudness(audio)
         # sincronia: compara a entrada de cada card com a palavra falada no vídeo final
         sync = []
         for c in self.tl["cards"][:12]:
@@ -345,7 +374,8 @@ class Job:
                 sync.append(round(hit["s"] - c["t0"], 3))
         sheet = self._sheet()
         res = {"duracao": round(info["duration"], 2), "resolucao": f"{info['width']}x{info['height']}",
-               "fps": round(info["fps"], 2), "lufs": round(lufs, 1), "palavras_faltando": missing[:10],
+               "fps": round(info["fps"], 2),
+               "lufs": None if lufs != lufs else round(lufs, 1), "palavras_faltando": missing[:10],
                "sincronia_max": max((abs(x) for x in sync), default=None), "contact_sheet": str(sheet)}
         media.save_json(res, self.dir / "checagem.json")
         return res
@@ -404,6 +434,15 @@ class Job:
              f"**Plano criativo:** {p['_origem']['fonte']} ({p['_origem'].get('tokens', 0):,} tokens)".replace(",", "."),
              f"**Paleta:** {p['paleta']['primaria']} / {p['paleta']['secundaria']}", "",
              "## Sequência"]
+        if p.get("mudo"):
+            fora = p.get("fora") or []
+            for it in self.tl["items"]:
+                z = (it.get("apoios") or [{}])[0].get("zoom") or {}
+                sentido = {"in": "zoom fechando", "out": "zoom abrindo"}.get(z.get("modo"), "push-in")
+                L.append(f"- {it['offset']:.1f}s {it['take']} · {it['arquivo']} "
+                         f"({it['dur']:.1f}s, {sentido})")
+            if fora:
+                L.append(f"- fora da montagem: {', '.join(fora)}")
         for s in p["sequencia"]:
             L.append(f"- {s['take']}: {', '.join(s['frases'])}" + (f" · apoio {s['apoio']}" if s["apoio"] else ""))
         usos = []
@@ -424,6 +463,11 @@ class Job:
         if self.cortes_tempo:
             L += ["", f"## Cortado para caber em {self.est['dur_max']:.0f} s"]
             L += [f"- {c['frase']} ({c['motivo']}) → {c['total']:.1f}s" for c in self.cortes_tempo]
+        tr = self.tl.get("trans")
+        if tr:
+            L += ["", "## Transições",
+                  f"- {len(tr['tipos'])} emendas de {tr['dur']:.2f}s: "
+                  + ", ".join(f"{i + 1}ª {t}" for i, t in enumerate(tr["tipos"]))]
         if self.sons:
             L += ["", "## Efeitos sonoros"]
             L += [f"- {e['t']:.2f}s {e['tipo']} — {e['motivo']}" for e in self.sons]
@@ -433,7 +477,8 @@ class Job:
                   f"- {'logo da marca, ' + f'{vinheta.DUR:.1f}s' if vin.exists() else 'não entrou (sem logo.png)'}"
                   + (f", dissolve de {vinheta.DISSOLVE:.2f}s" if vin.exists() else "")]
         L += ["", "## Checagem",
-              f"- Loudness: {check['lufs']} LUFS",
+              ("- Áudio: entregue sem trilha (a música entra no CapCut)"
+               if self.est.get("sem_audio") else f"- Loudness: {check['lufs']} LUFS"),
               f"- Palavras a conferir na retranscrição: {', '.join(check['palavras_faltando']) or 'nenhuma'}",
               f"- Sincronia máxima dos cards: {check['sincronia_max'] if check['sincronia_max'] is not None else 'n/d'} s"]
         if self.tl["notes"]:

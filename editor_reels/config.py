@@ -114,45 +114,75 @@ DUR_FOLGA = 1.0       # a duração final fica pelo menos isso abaixo do limite
 # o acabamento é do formato, não de um cliente. Por isso tudo aqui é mais contido
 # que no estilo de produto — pausa maior antes de cortar (a fala respira), apoio
 # mais longo, cartela discreta no canto em vez de pílula, sem efeito sonoro.
+EVENTO = {
+    "doc": True,                     # acabamento documentário
+    "gap_cut": 0.40,                 # só corta pausa acima de 0,40 s
+    "gap_keep_before": 0.075,        # e deixa 0,15 s no lugar dela
+    "gap_keep_after": 0.075,
+    "pre_roll": 0.04,
+    "post_roll": 0.12,
+    "audio_fade": 0.018,             # 18 ms em cada emenda
+    "min_zoom_switch": 1.6,          # troca de enquadramento bem mais rara
+    "broll_cada": (3.0, 4.0),        # peças de apoio na narração
+    "cor": COLOR_FILTER_DOC,
+    "card_in": 0.52,
+    "card_out": 0.38,
+    "som": False,                    # sem whoosh/tick: o usuário põe música no CapCut
+    "loudnorm_estatico": True,       # mede e aplica ganho fixo (preserva o fecho)
+    "vinheta": True,                 # fecha com a logo da marca
+    # B-roll por cima da fala: peças longas, e a pessoa fica na tela no começo
+    "broll_cut_dur": (2.3, 3.5),
+    "broll_cut_inicio": 3.5,
+    "broll_cut_fim": 1.5,
+    "broll_cut_min_take": 8.0,
+    "lento": 0.82,                   # câmera lenta nos apoios marcados como emotivos
+    # cartelas: no máximo 5 em 100 s, no canto superior esquerdo
+    "cartela": {"x": 92, "y": 200, "min_gap": 18.0, "por_100s": 5},
+    "legenda": {
+        "tam": 58,
+        "margem_y": 445,             # topo do bloco em ~1330, fora dos botões do Instagram
+        "margem_x": 90,
+        "contorno": 7,
+        "sombra": 0,
+        "max_chars": 22,
+        "max_palavras": 5,
+        "gap": 0.40,
+        "depois": 0.28,
+        "dur_max": 3.6,
+    },
+}
+
+# ------------------------------------------------------------------ sem áudio
+# Terceiro botão: o mesmo acabamento do Evento, mas sem trilha e sem legenda, com
+# cadência de Reels — clipes curtos, zoom alternado e transição entre eles. É para
+# material que não tem fala nenhuma (ou cuja fala não interessa): a trilha entra
+# depois, no CapCut, e o corte já está no ritmo dela.
+CLIPE_DUR = (1.6, 3.2)      # duração de cada clipe na montagem rápida
+CLIPE_ABERTURA = 2.8        # o primeiro respira um pouco mais (situa a cena)
+CLIPE_FECHO = 3.0           # e o último também (fecha antes da vinheta)
+ZOOM_MUDO = 0.12            # push-in / pull-out de 12% em cada clipe
+TRANSICAO = 0.30            # dissolve entre um clipe e o outro, em segundos
+TRANSICOES = ("fade", "smoothleft", "fade", "smoothup", "fade", "smoothright", "fade", "circleopen")
+
+MUDO = {
+    **EVENTO,
+    "mudo": True,            # sempre compilado: nem olha para a transcrição
+    "sem_audio": True,       # entrega sem trilha nenhuma
+    "legenda": {},           # e sem legenda queimada
+    "clipe_dur": CLIPE_DUR,
+    "clipe_abertura": CLIPE_ABERTURA,
+    "clipe_fecho": CLIPE_FECHO,
+    "zoom": ZOOM_MUDO,
+    "transicao": TRANSICAO,
+    "transicoes": TRANSICOES,
+    "lento": 0.75,           # câmera lenta mais marcada no clipe que o plano destaca
+    "loudnorm_estatico": False,   # não há o que medir
+}
+
 TIPOS = {
     "produto": {},                       # o padrão já está nos ritmos acima
-    "evento": {
-        "doc": True,                     # acabamento documentário
-        "gap_cut": 0.40,                 # só corta pausa acima de 0,40 s
-        "gap_keep_before": 0.075,        # e deixa 0,15 s no lugar dela
-        "gap_keep_after": 0.075,
-        "pre_roll": 0.04,
-        "post_roll": 0.12,
-        "audio_fade": 0.018,             # 18 ms em cada emenda
-        "min_zoom_switch": 1.6,          # troca de enquadramento bem mais rara
-        "broll_cada": (3.0, 4.0),        # peças de apoio na narração
-        "cor": COLOR_FILTER_DOC,
-        "card_in": 0.52,
-        "card_out": 0.38,
-        "som": False,                    # sem whoosh/tick: o usuário põe música no CapCut
-        "loudnorm_estatico": True,       # mede e aplica ganho fixo (preserva o fecho)
-        "vinheta": True,                 # fecha com a logo da marca
-        # B-roll por cima da fala: peças longas, e a pessoa fica na tela no começo
-        "broll_cut_dur": (2.3, 3.5),
-        "broll_cut_inicio": 3.5,
-        "broll_cut_fim": 1.5,
-        "broll_cut_min_take": 8.0,
-        "lento": 0.82,                   # câmera lenta nos apoios marcados como emotivos
-        # cartelas: no máximo 5 em 100 s, no canto superior esquerdo
-        "cartela": {"x": 92, "y": 200, "min_gap": 18.0, "por_100s": 5},
-        "legenda": {
-            "tam": 58,
-            "margem_y": 445,             # topo do bloco em ~1330, fora dos botões do Instagram
-            "margem_x": 90,
-            "contorno": 7,
-            "sombra": 0,
-            "max_chars": 22,
-            "max_palavras": 5,
-            "gap": 0.40,
-            "depois": 0.28,
-            "dur_max": 3.6,
-        },
-    },
+    "evento": EVENTO,
+    "mudo": MUDO,
 }
 
 # Palavras com que uma linha de legenda não pode terminar (o leitor fica pendurado).

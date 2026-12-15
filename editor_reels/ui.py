@@ -841,17 +841,19 @@ class App(tk.Tk):
         return [k for k, v in self.var_est.items() if v.get()]
 
     def _estilo_click(self, chave: str):
-        """Produto e Evento se excluem; Dinâmico até 45 s soma com qualquer um dos dois."""
-        if chave in ("produto", "evento"):
-            outro = "evento" if chave == "produto" else "produto"
+        """Produto, Evento e Sem áudio se excluem; Dinâmico até 45 s soma com qualquer um."""
+        if chave in estilo.TIPOS:
+            outros = [t for t in estilo.TIPOS if t != chave]
             if self.var_est[chave].get():
-                self.var_est[outro].set(False)
-            elif not self.var_est[outro].get():
-                self.var_est[chave].set(True)          # sempre um dos dois marcado
+                for o in outros:
+                    self.var_est[o].set(False)
+            elif not any(self.var_est[o].get() for o in outros):
+                self.var_est[chave].set(True)          # sempre um dos três marcado
         sel = self._estilo_sel()
         est = estilo.resolver(sel)
-        if "evento" in sel:
-            self.log("Evento: o corte aqui ainda é o de produto. O recap completo continua no agente da pasta vigiada.")
+        if "mudo" in sel:
+            self.log("Sem áudio: o programa não vai transcrever nada. O corte sai rápido, com "
+                     "zoom e transição, sem trilha e sem legenda — a música entra no CapCut.")
         if self.job:
             self.job.set_estilo(sel)
             if self.job.plan:

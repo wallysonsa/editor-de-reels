@@ -14,8 +14,13 @@ ARQ = "estilo.json"
 OPCOES = [
     ("produto", "Produto", "cortes limpos e motion graphics no padrão aprovado"),
     ("evento", "Evento", "acabamento documentário: cartelas sóbrias, apoio longo e vinheta da logo"),
+    ("mudo", "Sem áudio", "clipes curtos com zoom e transição, sem som e sem legenda — "
+                          "a trilha você põe no CapCut"),
     ("dinamico", "Dinâmico até 45 s", "ritmo rápido, no máximo 45 segundos"),
 ]
+
+# Os três acabamentos se excluem entre si; o ritmo (dinâmico) soma com qualquer um.
+TIPOS = ("produto", "evento", "mudo")
 
 
 # O que vale quando nem o ritmo nem o tipo dizem nada. Assim o resto do programa
@@ -29,6 +34,11 @@ PADROES = {
     "lento": None,                # fator de câmera lenta nos apoios emotivos
     "cartela": None,
     "legenda": {},
+    "mudo": False,                # monta como compilado, sem olhar a transcrição
+    "sem_audio": False,           # entrega sem trilha
+    "transicao": 0.0,             # dissolve entre clipes (só no compilado)
+    "zoom": None,                 # push-in / pull-out de cada clipe
+    "clipe_dur": None,            # (mín., máx.) de cada clipe na montagem rápida
 }
 
 
@@ -41,7 +51,7 @@ def resolver(selecao) -> dict:
     """
     sel = [s for s, _, _ in OPCOES if s in set(selecao or [])]
     rid = "dinamico" if "dinamico" in sel else "padrao"
-    tipo = "evento" if "evento" in sel else "produto"
+    tipo = next((t for t in TIPOS if t in sel), "produto")
     base = {**PADROES, **config.ESTILOS[rid]}
     dur_max = base.get("dur_max")
     base.update(config.TIPOS.get(tipo, {}))
@@ -61,7 +71,7 @@ def resolver(selecao) -> dict:
 
 def padrao(tipo_detectado: str = "produto") -> dict:
     """Pré-seleção quando o usuário ainda não escolheu: o tipo que o programa detectou."""
-    return resolver([tipo_detectado if tipo_detectado in ("produto", "evento") else "produto"])
+    return resolver([tipo_detectado if tipo_detectado in TIPOS else "produto"])
 
 
 def descricao(est: dict) -> str:
