@@ -131,6 +131,15 @@ class Job:
             self.clips_info.setdefault(t["path"], {"width": config.OUT_H, "height": config.OUT_W,
                                                    "fps": config.FPS})
         self.plan = media.load_json(self.dir / "plano.json")
+        # o trabalho guardado é do jeito que foi planejado: se o estilo salvo não
+        # combina com o plano (Sem áudio x os outros), vale o plano, e o usuário
+        # troca o estilo na lateral — aí o programa pede um plano novo
+        if bool(self.est.get("mudo")) != bool(self.plan.get("mudo")):
+            tipo = "mudo" if self.plan.get("mudo") else ("evento" if self.est.get("doc") else "produto")
+            self.est = estilo.resolver([tipo] + (["dinamico"] if self.est.get("dur_max") else []))
+            estilo.save(self.dir, self.est)
+            self.log(f"Este trabalho foi planejado no estilo {estilo.descricao(self.est)}. "
+                     "Para mudar, marque o estilo novo e clique em Analisar e planejar.")
         self.build_timeline()
         v = sorted(self.dir.glob("*FINAL.mp4"))
         if v:
@@ -243,6 +252,20 @@ class Job:
         takes = self.an.get("takes") or []
         apoios = self.an.get("apoios") or []
         frases = sum(len(t.get("frases") or []) for t in takes)
+
+        if self.est.get("mudo"):
+            # Aqui não se fala em frase nem em transcrição: este estilo nem transcreve.
+            n = len(takes) + len(apoios)
+            if not n:
+                return ("Nenhum vídeo foi reconhecido nesta pasta.\n\n"
+                        "O programa lê .mp4, .mov, .m4v, .mkv, .avi, .webm, .mts, .m2ts, .ts, "
+                        ".wmv, .flv, .mpg, .mpeg e .3gp, e só os arquivos que estão direto na "
+                        "pasta — subpasta não entra. Foto (.jpg, .png) ainda não entra no "
+                        "vídeo.\n\nVeja no registro a lista 'Fora do inventário': ela diz o "
+                        "que foi deixado de lado e por quê.")
+            return (f"Os {n} arquivo(s) desta pasta são curtos demais para montar o vídeo.\n\n"
+                    "No estilo Sem áudio cada clipe precisa de pelo menos 0,8 s aproveitável. "
+                    "Veja no registro a linha de cada arquivo que ficou de fora.")
 
         if not takes:
             linhas = []

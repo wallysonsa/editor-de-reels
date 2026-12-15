@@ -519,9 +519,13 @@ def build_mudo(an: dict, plan: dict, clips_info: dict, est: dict | None = None) 
         # em câmera lenta a tela mostra mais tempo do que o trecho lido da fonte
         sobra = max(0.0, c["dur"] - ini - 0.05)
         d = snap(min(d, sobra / (v or 1.0)))
-        if d < (CLIPE_MIN if rapido else 0.5):
-            notes.append(f"{c['arquivo']} ficou de fora: é curto demais para este corte.")
+        # clipe curto entra com o que tem: tirar do compilado um arquivo que a pessoa
+        # pôs na pasta é pior do que ele aparecer um segundo
+        if d < 0.8:
+            notes.append(f"{c['arquivo']} ficou de fora: tem menos de 0,8 s aproveitável.")
             continue
+        if rapido and d < CLIPE_MIN:
+            notes.append(f"{c['arquivo']} entrou com {d:.1f}s: o arquivo não tem mais do que isso.")
         emenda = trans if items else 0.0          # o primeiro não tem com quem cruzar
         offset = max(0.0, fim - emenda)
         items.append({"kind": "narracao", "take": c["id"], "arquivo": c["arquivo"],

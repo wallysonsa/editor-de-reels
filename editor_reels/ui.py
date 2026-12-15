@@ -1277,6 +1277,20 @@ class App(tk.Tk):
         self.pal.create_rectangle(w / 2, 0, w, 16, fill=p["secundaria"], outline="")
 
     def _rebuild(self):
+        # Trocar para (ou sair de) Sem áudio muda o plano inteiro: o de antes tem
+        # sequência de falas, o novo tem ordem de clipes. Remontar a linha do tempo
+        # com o plano errado devolvia o erro de sequência vazia, como se o estilo
+        # novo não funcionasse.
+        if bool(self.job.est.get("mudo")) != bool((self.job.plan or {}).get("mudo")):
+            self.log("O estilo mudou: este trabalho precisa de um plano novo. "
+                     "Clique em Analisar e planejar.")
+            messagebox.showinfo(
+                "Estilo",
+                "Sem áudio monta o vídeo de um jeito diferente dos outros estilos, "
+                "então este trabalho precisa ser planejado de novo.\n\n"
+                "Clique em Analisar e planejar.")
+            self._set_acao("analisar")
+            return
         self.job.save_plan()                 # cores e textos editados ficam no plano.json
         try:
             self.job.build_timeline()
