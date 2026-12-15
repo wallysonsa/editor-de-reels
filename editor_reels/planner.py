@@ -356,6 +356,28 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
             "_origem": {"fonte": "offline", "tokens": 0}}
 
 
+def plan_mudo(job_name: str, an: dict, est: dict | None = None) -> dict:
+    """Plano de um evento sem fala: não há o que o Claude decida sobre um texto que não existe.
+
+    A ordem é a dos arquivos e a única cartela é a de abertura, com o nome da pasta —
+    o usuário troca o texto na aba Cards. A paleta sai das cores dos próprios clipes.
+    """
+    p1, p2 = dominant_colors(an) if an.get("apoios") else ("#12776C", "#073F3A")
+    hit = memory.brand_for(job_name)
+    if hit:
+        p1, p2 = hit[1].get("primaria", p1), hit[1].get("secundaria", p2)
+    abertura = {"tipo": "cartela", "frase": "", "palavra": "", "pilula": "",
+                "titulo": job_name, "subtitulo": "", "destaque": "", "itens": [],
+                "palavras_itens": [], "ate_frase": "", "t": 0.8}
+    return {"produto": job_name, "loja": "", "paleta": {"primaria": p1, "secundaria": p2},
+            "sequencia": [], "cards": [abertura], "prioridades": [], "correcoes": [],
+            "removidos": [], "lentos": [], "mudo": True,
+            "observacoes": ("Nenhuma fala foi reconhecida nos arquivos, então o vídeo saiu como "
+                            "compilado: os clipes em ordem, com o som do ambiente. Troque o texto "
+                            "da cartela na aba Cards."),
+            "_origem": {"fonte": "compilado sem fala", "tokens": 0}}
+
+
 def _card(tipo, f, palavra, pilula="", titulo="", itens=None, subtitulo=""):
     itens = itens or []
     return {"tipo": tipo, "frase": f["id"], "palavra": palavra, "pilula": pilula, "titulo": titulo,

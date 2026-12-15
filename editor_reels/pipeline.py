@@ -123,7 +123,8 @@ class Job:
         if not (self.dir / "plano.json").exists():
             return False
         self.clips = media.inventory(self.src) if self.src.exists() else []
-        self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps} for c in self.clips}
+        self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps,
+                                    "audio": bool(c.extra.get("has_audio"))} for c in self.clips}
         self.an = media.load_json(self.dir / "analise" / "analise.json")
         # take cujo bruto não está mais no lugar (pasta movida): entra com o tamanho padrão
         for t in self.an["takes"]:
@@ -139,11 +140,24 @@ class Job:
     def analyze(self):
         self.progress("Analisando takes", 0.05)
         self.an = analysis.analyze(self.dir, self.clips, self.name, self.progress)
-        self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps} for c in self.clips}
+        self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps,
+                                    "audio": bool(c.extra.get("has_audio"))} for c in self.clips}
         return self.an
 
     def make_plan(self, use_claude: bool = True) -> dict:
         self.progress("Montando o plano criativo", 0.4)
+        if timeline.sem_fala(self.an) and self.est.get("doc"):
+            # Evento sem nenhuma fala: não há texto para o Claude ler nem frase para
+            # cortar. Em vez de parar, o vídeo vira um compilado dos clipes.
+            n = len(timeline.clipes(self.an))
+            self.log(f"Nenhuma fala reconhecida: montando como compilado de {n} clipe(s), "
+                     "em ordem, com o som do ambiente. Sem legenda e sem chamar o Claude.")
+            self.log("Se havia alguém falando nesses arquivos, o áudio é que não chegou: "
+                     "confira a trilha, apague este trabalho em Trabalhos recentes e rode "
+                     "Analisar de novo.")
+            self.plan = planner.plan_mudo(self.name, self.an, self.est)
+            media.save_json(self.plan, self.dir / "plano.json")
+            return self.plan
         if use_claude:
             try:
                 self.plan = planner.plan_with_claude(self.dir, self.name, self.an, self.log, self.est)
@@ -173,8 +187,13 @@ class Job:
         self.log(f"Cor dos cards: {primaria} / {secundaria}")
 
     def build_timeline(self) -> dict:
-        self.tl, self.cortes_tempo = timeline.ajustar_duracao(self.an, self.plan, self.clips_info,
-                                                              self.est, self.log)
+        if self.plan.get("mudo"):
+            self.tl, self.cortes_tempo = timeline.build_mudo(self.an, self.plan, self.clips_info,
+                                                             self.est), []
+        else:
+            self.tl, self.cortes_tempo = timeline.ajustar_duracao(self.an, self.plan,
+                                                                  self.clips_info, self.est,
+                                                                  self.log)
         media.save_json(self.tl, self.dir / "timeline.json")
         trechos = sum(len(it.get("intervals") or []) for it in self.tl["items"])
         if not trechos:
@@ -311,8 +330,10 @@ class Job:
         out = self.out
         info = media.probe(out)
         wav = media.extract_audio(str(out), self.dir / "render" / "final.wav")
-        words = analysis.transcribe(wav, model=config.WHISPER_MODEL_CHECK)
-        missing = self._missing_words(words)
+        # Num compilado sem fala não há palavra para conferir: rodar o Whisper no vídeo
+        # inteiro custaria minutos para devolver uma lista vazia.
+        words = analysis.transcribe(wav, model=config.WHISPER_MODEL_CHECK) if self.tl["words"] else []
+        missing = self._missing_words(words) if self.tl["words"] else []
         audio, sr = media.load_wav(wav)
         lufs = self._loudness(audio)
         # sincronia: compara a entrada de cada card com a palavra falada no vídeo final

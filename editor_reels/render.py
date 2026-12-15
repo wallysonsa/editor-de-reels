@@ -93,13 +93,19 @@ def video_segments(it: dict) -> list[dict]:
     return segs
 
 
+# Todos os pedaços de áudio saem no mesmo formato: o concat do ffmpeg recusa juntar
+# um take gravado em mono com outro em estéreo, e material de celular mistura os dois.
+AFORMATO = "aformat=sample_rates=48000:channel_layouts=stereo"
+
+
 def _speech_audio(it: dict, idx: int, fade: float = config.AUDIO_FADE) -> list[str]:
     """Audio de um take: so os trechos escolhidos, com fade curto nas pontas."""
     a = []
     for k, (s, e) in enumerate(it["intervals"]):
         d = e - s
         a.append(f"[{idx}:a]atrim={s}:{e},asetpts=PTS-STARTPTS,"
-                 f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0, d - fade):.4f}:d={fade}[a{idx}_{k}]")
+                 f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0, d - fade):.4f}:d={fade},"
+                 f"{AFORMATO}[a{idx}_{k}]")
     return a
 
 
@@ -154,13 +160,22 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None
             ai = idx
             inputs += ["-i", it["path"]]
             idx += 1
-            parts = []
-            for k, (s, e) in enumerate(it["intervals"]):
-                d = e - s
-                parts.append(f"[{ai}:a]atrim={s}:{e},asetpts=PTS-STARTPTS,"
-                             f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0, d - fade):.4f}:d={fade}[na{ai}_{k}]")
-            afilters += parts
-            alabels += [f"[na{ai}_{k}]" for k in range(len(it["intervals"]))]
+            if it.get("mudo"):
+                # clipe sem trilha de áudio (celular no mudo, export sem som): entra em
+                # silêncio, para o compilado não perder a imagem por causa disso
+                d = sum(e - s for s, e in it["intervals"])
+                afilters.append(f"anullsrc=r=48000:cl=stereo,atrim=0:{d:.4f},"
+                                f"asetpts=PTS-STARTPTS,{AFORMATO}[na{ai}_0]")
+                alabels.append(f"[na{ai}_0]")
+            else:
+                parts = []
+                for k, (s, e) in enumerate(it["intervals"]):
+                    d = e - s
+                    parts.append(f"[{ai}:a]atrim={s}:{e},asetpts=PTS-STARTPTS,"
+                                 f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0, d - fade):.4f}:d={fade},"
+                                 f"{AFORMATO}[na{ai}_{k}]")
+                afilters += parts
+                alabels += [f"[na{ai}_{k}]" for k in range(len(it["intervals"]))]
             for j, pc in enumerate(it["apoios"]):
                 inputs += ["-i", pc["path"]]
                 bi = idx
@@ -184,7 +199,7 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None
     if est.get("loudnorm_estatico"):
         # Mede primeiro e aplica ganho fixo: o loudnorm de uma passada tem buffer e
         # come os últimos segundos — justo onde está a fala de fecho.
-        ganho = _ganho(inputs, afilters, log)
+        ganho = _ganho(inputs, afilters, log, ambiente=bool(tl.get("mudo")))
         corte = (f",afade=t=out:st={max(0.0, tl['total'] - 0.5):.3f}:d=0.5" if cauda else "")
         pad = f",apad=pad_dur={cauda}" if cauda else ""
         afilters.append(f"[ac]volume={ganho:.2f}dB,{config.LIMITADOR}{corte}{pad}[aout]")
@@ -198,8 +213,15 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None
     return out
 
 
-def _ganho(inputs: list[str], afilters: list[str], log=lambda m: None) -> float:
-    """Quantos dB faltam para o áudio do corte chegar ao alvo (-14 LUFS)."""
+def _ganho(inputs: list[str], afilters: list[str], log=lambda m: None,
+           ambiente: bool = False) -> float:
+    """Quantos dB faltam para o áudio do corte chegar ao alvo.
+
+    Com "ambiente" (compilado sem fala) o alvo é mais baixo e o ganho tem teto: som de
+    ambiente levantado demais vira chiado, e ainda vai entrar música por cima.
+    """
+    alvo = config.LOUDNORM_ALVO_AMBIENTE if ambiente else config.LOUDNORM_ALVO
+    teto = config.GANHO_MAX_AMBIENTE if ambiente else 12.0
     import json as _json
     import re as _re
     # a medição entra no próprio filtergraph: o ffmpeg recusa -af num fluxo que já
@@ -217,9 +239,9 @@ def _ganho(inputs: list[str], afilters: list[str], log=lambda m: None) -> float:
         medido = float(_json.loads(m[-1])["input_i"])
     except Exception:
         return 0.0
-    ganho = max(-12.0, min(12.0, config.LOUDNORM_ALVO - medido))
+    ganho = max(-12.0, min(teto, alvo - medido))
     log(f"Volume medido: {medido:.1f} LUFS · ganho fixo de {ganho:+.1f} dB (alvo "
-        f"{config.LOUDNORM_ALVO:.0f} LUFS, sem loudnorm dinâmico).")
+        f"{alvo:.0f} LUFS" + (", som ambiente" if ambiente else "") + ", sem loudnorm dinâmico).")
     return ganho
 
 

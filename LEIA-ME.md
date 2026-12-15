@@ -53,6 +53,27 @@ institucional: um apresentador da marca em câmera, depoimentos de quem recebe, 
 | Volume | loudnorm numa passada | mede e aplica ganho fixo + limitador, para não comer a fala do fecho |
 | Fim | acaba no último frame | dissolve de 0,42 s para a vinheta da logo, 3,3 s |
 
+### Evento sem fala (compilado)
+Nem todo evento tem depoimento: às vezes são três clipes do dia, com o som do ambiente e
+mais nada. O corte normal não serve aí, porque ele é construído em cima das palavras
+transcritas — sem fala, não há palavra e não haveria o que montar.
+
+Quando o programa não reconhece **nenhuma** fala e o estilo é Evento, ele monta um
+compilado, e avisa no registro:
+
+- os clipes entram na ordem em que estão na pasta, cada um com o som do ambiente dele;
+- cada clipe fica com até 10 s (menos, se você marcou *Dinâmico até 45 s*), com push-in
+  suave e recorte no centro;
+- clipe sem trilha de áudio entra em silêncio, em vez de ficar de fora;
+- o som do ambiente vai para −18 LUFS, não para os −14 da fala: é fundo, e ainda vai
+  entrar música no CapCut;
+- sai uma cartela de abertura com o nome da pasta — troque o texto na aba *Cards*;
+- sem legenda (não há o que legendar) e sem chamar o Claude, então não gasta token;
+- a vinheta da logo fecha igual.
+
+Se você esperava fala e caiu no compilado, é sinal de que o áudio não chegou: confira a
+trilha dos arquivos, apague o trabalho em *Trabalhos recentes* e rode **Analisar** de novo.
+
 **A logo da vinheta é um arquivo seu.** Ponha um PNG de fundo transparente chamado `logo.png`
 na pasta dos brutos (vale só para aquele vídeo) ou em `%LOCALAPPDATA%\EditorDeReels\dados`
 (vale para todos). O fundo sai num gradiente da cor primária escolhida na aba *Cards*. Sem

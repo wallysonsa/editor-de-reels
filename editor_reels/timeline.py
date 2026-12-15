@@ -417,3 +417,94 @@ def _rarear(cards: list[dict], tl: dict, est: dict) -> list[dict]:
                 f"Cartela '{nome(c)}' ({c['t0']:.1f}s) saiu: o documentário leva no máximo "
                 f"{cart['por_100s']} cartelas a cada 100 s, uma a cada {cart['min_gap']:.0f}s.")
     return mantidos
+
+
+# ---------------------------------------------------------------- compilado sem fala
+# Um evento nem sempre tem depoimento: às vezes são três clipes do dia, com o som do
+# ambiente e mais nada. O caminho normal não serve, porque ele corta a partir das
+# palavras transcritas — sem fala, não há palavra, e não sobra nada para montar.
+# Aqui a ordem é a dos arquivos, cada clipe entra com o próprio som e com push-in.
+CLIPE_MAX = 10.0          # nenhum clipe sozinho segura o vídeo mais do que isso
+CLIPE_MIN = 1.5           # nem fica curto demais quando é preciso encurtar
+CLIPE_INICIO = 0.3        # pula o tranco do começo da gravação
+
+
+def sem_fala(an: dict) -> bool:
+    """Nenhuma palavra foi transcrita em nenhum take."""
+    return not any(f.get("words") for t in an.get("takes", []) for f in t.get("frases", []))
+
+
+def clipes(an: dict) -> list[dict]:
+    """Todos os arquivos que podem entrar no compilado, na ordem em que foram lidos."""
+    out = []
+    for t in an.get("takes", []):
+        out.append({"id": t["id"], "arquivo": t["arquivo"], "path": t["path"], "dur": t["dur"]})
+    for a in an.get("apoios", []):
+        out.append({"id": a["id"], "arquivo": a["arquivo"], "path": a["path"], "dur": a["dur"]})
+    return out
+
+
+def build_mudo(an: dict, plan: dict, clips_info: dict, est: dict | None = None) -> dict:
+    """Linha do tempo de um compilado sem fala: cada clipe por vez, com o som dele."""
+    est = est or estilo.resolver(["evento"])
+    pecas = clipes(an)
+    if not pecas:
+        return {"items": [], "words": [], "total": 0.0, "notes": ["Nenhum vídeo na pasta."],
+                "estilo": dict(est), "cortados": [], "cards": []}
+
+    # cada clipe entra inteiro, até o teto; se houver limite de duração, encolhe todos juntos
+    duracoes = []
+    for c in pecas:
+        ini = CLIPE_INICIO if c["dur"] > 4 else 0.0
+        duracoes.append(max(0.5, min(c["dur"] - ini - 0.05, CLIPE_MAX)))
+    limite = est.get("dur_max")
+    notes = []
+    if limite and sum(duracoes) > limite - config.DUR_FOLGA:
+        alvo = limite - config.DUR_FOLGA
+        fator = alvo / sum(duracoes)
+        duracoes = [max(CLIPE_MIN, d * fator) for d in duracoes]
+        notes.append(f"Compilado encurtado para caber em {limite:.0f}s: cada clipe ficou com "
+                     f"{duracoes[0]:.1f}s em média.")
+
+    items, offset = [], 0.0
+    for c, d in zip(pecas, duracoes):
+        info = clips_info.get(c["path"]) or {"width": config.OUT_H, "height": config.OUT_W}
+        ini = CLIPE_INICIO if c["dur"] > 4 else 0.0
+        d = snap(min(d, c["dur"] - ini - 0.05))
+        if d < 0.5:
+            notes.append(f"{c['arquivo']} ficou de fora: tem menos de meio segundo aproveitável.")
+            continue
+        # o caminho de narração do render já faz o que precisamos: áudio do próprio
+        # arquivo e imagem dele com push-in, recortada no centro
+        items.append({"kind": "narracao", "take": c["id"], "arquivo": c["arquivo"],
+                      "path": c["path"], "intervals": [(snap(ini), snap(ini + d))],
+                      "offset": round(offset, 4), "dur": d, "face": None,
+                      "src_w": info["width"], "src_h": info["height"],
+                      "mudo": not info.get("audio", True),
+                      "apoios": [{"id": c["id"], "path": c["path"], "start": ini, "dur": d}]})
+        if not info.get("audio", True):
+            notes.append(f"{c['arquivo']} não tem trilha de áudio: entra em silêncio.")
+        offset += d
+    tl = {"items": items, "words": [], "total": round(offset, 4), "notes": notes,
+          "estilo": dict(est), "cortados": [], "mudo": True}
+    tl["cards"] = cards_mudo(plan, tl, est)
+    return tl
+
+
+def cards_mudo(plan: dict, tl: dict, est: dict) -> list[dict]:
+    """Cartelas do compilado: marcadas por tempo, já que não há palavra em que entrar."""
+    cards = []
+    for c in plan.get("cards", []):
+        if not (c.get("titulo") or c.get("pilula")):
+            continue
+        t0 = float(c.get("t", 0.6))
+        if t0 < 0:                      # negativo conta do fim ("-4" = 4 s antes de acabar)
+            t0 = max(0.0, tl["total"] + t0)
+        t0 = min(t0, max(0.0, tl["total"] - 1.5))
+        cards.append({**c, "t0": round(t0, 3), "t1": round(min(t0 + 3.4, tl["total"]), 3),
+                      "itens_t": [], "frase": c.get("frase", ""), "palavra": c.get("palavra", "")})
+    cards.sort(key=lambda c: c["t0"])
+    cards = _rarear(cards, tl, est)
+    for c in cards:
+        c["area"] = area_at(tl, c["t0"] + 0.05, est)
+    return cards

@@ -66,6 +66,10 @@ LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
 # áudio — mata a fala de fecho. Onde o fecho é falado (documentário), o programa
 # mede antes e aplica ganho fixo + limitador, que não têm buffer.
 LOUDNORM_ALVO = -14.0
+# Compilado sem fala: o som é o ambiente do dia, não uma narração. Empurrar ruído de
+# rua para -14 LUFS só levanta chiado e briga com a música que entra depois no CapCut.
+LOUDNORM_ALVO_AMBIENTE = -18.0
+GANHO_MAX_AMBIENTE = 8.0
 LIMITADOR = "alimiter=limit=0.84:attack=5:release=50:level=disabled"
 
 # Limpeza (valores da skill aprovada). Não mudam com o estilo.
