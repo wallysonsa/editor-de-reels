@@ -1,6 +1,6 @@
 """Vinheta final: a logo da marca sobre um fundo em gradiente (acabamento documentário).
 
-O fecho de um vídeo de ação social não é uma pílula de CTA: é a marca aparecendo
+O fecho de um vídeo de evento não é uma pílula de CTA: é a marca aparecendo
 em silêncio, por três segundos, depois da última fala. Os frames são desenhados
 aqui mesmo (numpy) e vão por um cano para o ffmpeg — nada de PNG na pasta.
 
@@ -39,9 +39,10 @@ def achar_logo(src: Path | None = None) -> Path | None:
 
 
 def _hex(c: str) -> tuple[int, int, int]:
-    h = (c or "#12776C").lstrip("#")
+    padrao = config.PALETA_NEUTRA[0].lstrip("#")
+    h = (c or padrao).lstrip("#")
     if len(h) != 6:
-        h = "12776C"
+        h = padrao
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))     # R, G, B
 
 

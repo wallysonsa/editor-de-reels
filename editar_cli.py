@@ -232,8 +232,8 @@ def autoteste() -> int:
                     "area": {"anchor": "top", "y": 200, "x": 92, "align": "left",
                              "maxh": 520, "doc": True}}
             pg.evaluate("d => build(d)", {"cards": [cart],
-                                          "paleta": {"primaria": "#12776C",
-                                                     "secundaria": "#073F3A"},
+                                          "paleta": {"primaria": "#2A3340",
+                                                     "secundaria": "#161C24"},
                                           "estilo": {"card_in": 0.52, "card_out": 0.38}})
             pg.evaluate("t => render(t)", 0.6)
             saida2 = tmp / "cartela.png"

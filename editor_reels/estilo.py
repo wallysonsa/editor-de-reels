@@ -13,7 +13,7 @@ from . import config, media
 ARQ = "estilo.json"
 OPCOES = [
     ("produto", "Produto", "cortes limpos e motion graphics no padrão aprovado"),
-    ("evento", "Evento", "documentário de ação social: cartelas sóbrias, apoio longo e vinheta da logo"),
+    ("evento", "Evento", "acabamento documentário: cartelas sóbrias, apoio longo e vinheta da logo"),
     ("dinamico", "Dinâmico até 45 s", "ritmo rápido, no máximo 45 segundos"),
 ]
 

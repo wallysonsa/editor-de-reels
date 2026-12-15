@@ -109,8 +109,9 @@ DUR_FOLGA = 1.0       # a duração final fica pelo menos isso abaixo do limite
 # O botão Produto/Evento decide o ACABAMENTO; o ritmo acima decide a CADÊNCIA.
 # Os valores daqui entram por cima do ritmo (menos o limite de duração).
 #
-# "evento" é o documentário de ação social aprovado no vídeo da Casa de Nazaré:
-# a história é a protagonista, não o produto. Por isso tudo aqui é mais contido
+# "evento" é o acabamento de documentário: cobertura de evento, ação social,
+# institucional, bastidor. A história do dia é a protagonista, não o produto —
+# o acabamento é do formato, não de um cliente. Por isso tudo aqui é mais contido
 # que no estilo de produto — pausa maior antes de cortar (a fala respira), apoio
 # mais longo, cartela discreta no canto em vez de pílula, sem efeito sonoro.
 TIPOS = {
@@ -296,6 +297,10 @@ LEGENDA_DEPOIS = 0.12            # e sai um pouco depois
 # ------------------------------------------------------------------ cores dos cards
 # Temas prontos do seletor de cores (aba Cards). O primeiro valor é a cor
 # principal (pílulas, títulos em destaque, selos), o segundo fecha o gradiente.
+# Cor de recurso quando não dá para tirar nenhuma dos clipes: grafite neutro, que
+# funciona atrás de uma logo branca sem fingir ser a cor de uma marca qualquer.
+PALETA_NEUTRA = ("#2A3340", "#161C24")
+
 PALETAS = [
     ("Rosa",      "#FF1F8E", "#C2006A"),
     ("Vermelho",  "#F0262F", "#B5121A"),

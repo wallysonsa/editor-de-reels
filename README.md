@@ -32,8 +32,8 @@ qual falhou, se alguma falhar.
 ## Usar
 
 1. **Escolher pasta…** — a pasta com os takes brutos de um vídeo.
-2. **Estilo do vídeo** — Produto (cortes limpos e motion graphics) ou Evento (documentário
-   de ação social: cartelas sóbrias, câmera lenta no momento emotivo, sem efeito sonoro e
+2. **Estilo do vídeo** — Produto (cortes limpos e motion graphics) ou Evento (acabamento
+   documentário: cartelas sóbrias, câmera lenta no momento emotivo, sem efeito sonoro e
    vinheta da logo), somando *Dinâmico até 45 s* se quiser ritmo rápido e teto de duração.
    Depois **Analisar e planejar**.
 3. Revise em três abas: **Sequência** (tira e devolve frases ou o take inteiro, troca o B-roll),

@@ -83,10 +83,10 @@ Responda só com o JSON do esquema."""
 
 DOC = """
 
-TIPO: DOCUMENTÁRIO DE AÇÃO SOCIAL. Esqueça o vídeo de produto: aqui a protagonista é a história, não a mercadoria. Material típico: um apresentador da marca falando para a câmera, pessoas da instituição dando depoimento, e B-roll/fotos do dia.
+TIPO: EVENTO. Esqueça o vídeo de produto: aqui a protagonista é a história do dia, não a mercadoria. Pode ser ação social, institucional, inauguração, feira, workshop, aula, confraternização, bastidor. Material típico: alguém falando para a câmera e uma pasta de B-roll e fotos do dia. Leia o que os takes mostram e conte AQUILO: não force um roteiro que o material não tem, e não invente papéis (marca, instituição, patrocinador) que ninguém diz no áudio.
 
-ORDEM: abertura da marca -> apresentação de quem vai falar -> depoimentos da instituição -> momento humano (a cena mais emocionante, com o som dela) -> fala de fecho da marca (agradecimento, convite, próximo ano). A vinheta da logo o programa põe sozinho no fim; não crie card para ela.
-- Junte toda a fala de um mesmo apresentador num bloco só quando ele tiver abertura e fecho: fica mais natural do que espalhar.
+ORDEM: a que o material entrega. Em geral: a cena que situa o evento -> as falas na ordem que faz sentido -> o momento mais forte perto do fim -> a fala de encerramento, se houver. A vinheta da logo o programa põe sozinho no fim; não crie card para ela.
+- Junte toda a fala de uma mesma pessoa num bloco só quando ela tiver abertura e fecho: fica mais natural do que espalhar.
 - NUNCA corte uma fala no meio para caber no tempo. Se a fala é boa, ela fica inteira — o programa remove só os silêncios. Em "removidos" entram apenas tropeço, falso começo e frase repetida; depoimento bom nunca é cortado por tamanho.
 - Procure a cena forte escondida num take de apoio (alguém recitando, cantando, agradecendo): se houver fala boa ali, use-a.
 
@@ -96,9 +96,9 @@ CARDS: use SOMENTE o tipo "cartela" — barra fina na cor da marca + "titulo" di
 
 "lentos": liste os apoios (A1, A2...) que mostram o momento emotivo — abraço, mãos, dança, close de rosto, criança, entrega — e que devem entrar em câmera lenta. Só os emotivos; deixe [] se nenhum for.
 
-PRIORIDADES: depoimento da instituição e momento humano são "principal". Nunca marque um depoimento como "secundario" ou "repeticao" para encurtar o vídeo.
+PRIORIDADES: a fala de quem viveu o evento e o momento humano são "principal". Nunca marque um depoimento como "secundario" ou "repeticao" para encurtar o vídeo.
 
-PALETA: a cor da marca (da camiseta, da logo, do material do dia). Ela pinta a barra da cartela e o fundo da vinheta final — escolha um tom que funcione atrás de uma logo branca."""
+PALETA: a cor que domina o dia (camiseta, logo, material, ambiente). Ela pinta a barra da cartela e o fundo da vinheta final — escolha um tom que funcione atrás de uma logo branca."""
 
 
 def system_prompt(est: dict | None = None) -> str:
@@ -317,8 +317,8 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
         f0 = kept[0][1]
         cards.append(_card("cartela" if doc else "titulo", f0, f0["words"][0]["w"],
                            titulo=job_name.upper()))
-    # No documentário o modo offline fica só na cartela de abertura: carimbo de "GRÁTIS"
-    # e selo de "ZERO AÇÚCAR" não têm o que fazer num vídeo de ação social.
+    # No Evento o modo offline fica só na cartela de abertura: carimbo de "GRÁTIS"
+    # e selo de "ZERO AÇÚCAR" não têm o que fazer num vídeo de evento.
     rules = [] if doc else [
         (r"gr[aá]tis", "carimbo", "GRÁTIS"), (r"compre", "carimbo", None), (r"zero", "selos", None),
         (r"novo|lançamento", "pilula", "NOVIDADE")]
@@ -362,7 +362,7 @@ def plan_mudo(job_name: str, an: dict, est: dict | None = None) -> dict:
     A ordem é a dos arquivos e a única cartela é a de abertura, com o nome da pasta —
     o usuário troca o texto na aba Cards. A paleta sai das cores dos próprios clipes.
     """
-    p1, p2 = dominant_colors(an) if an.get("apoios") else ("#12776C", "#073F3A")
+    p1, p2 = dominant_colors(an) if an.get("apoios") else config.PALETA_NEUTRA
     hit = memory.brand_for(job_name)
     if hit:
         p1, p2 = hit[1].get("primaria", p1), hit[1].get("secundaria", p2)

@@ -29,15 +29,16 @@ Três botões, que podem ser combinados:
 | Botão | O que faz |
 |---|---|
 | **Produto** | o fluxo de sempre: cortes limpos e motion graphics no padrão aprovado |
-| **Evento** | documentário de ação social: cartelas sóbrias, apoio mais longo, câmera lenta no momento emotivo, sem efeito sonoro e vinheta da logo no fim |
+| **Evento** | acabamento documentário: cartelas sóbrias, apoio mais longo, câmera lenta no momento emotivo, sem efeito sonoro e vinheta da logo no fim |
 | **Dinâmico até 45 s** | ritmo rápido e teto de 45 segundos. Soma com Produto ou com Evento |
 
 Produto e Evento se excluem; **Dinâmico até 45 s** se soma a qualquer um dos dois. Ao escolher a
 pasta, o programa já marca Produto ou Evento pelo nome dos arquivos — é só conferir.
 
 ### O que o Evento faz de diferente
-É um acabamento inteiro, não só um aviso ao Claude. Vale para material de ação social ou
-institucional: um apresentador da marca em câmera, depoimentos de quem recebe, B-roll do dia.
+É um acabamento inteiro, não só um aviso ao Claude. Vale para qualquer cobertura de evento —
+ação social, institucional, inauguração, feira, workshop, aula, bastidor: alguém falando em
+câmera, B-roll e fotos do dia. O acabamento é do formato; o conteúdo sai do que os takes mostram.
 
 | | Produto | Evento (documentário) |
 |---|---|---|
