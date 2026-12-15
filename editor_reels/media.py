@@ -180,13 +180,48 @@ def load_wav(path: Path) -> tuple[np.ndarray, int]:
     return a, sr
 
 
-def grab_frame(src: str, t: float, width: int = 540) -> np.ndarray:
-    """Frame RGB (já rotacionado) no tempo t."""
-    r = run([config.FFMPEG, "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", src, "-frames:v", "1",
-             "-vf", f"scale={width}:-2", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+def _frame_bruto(src: str, t: float, width: int) -> np.ndarray | None:
+    """Um frame no tempo t, ou None quando o ffmpeg não escreveu nada."""
+    try:
+        r = run([config.FFMPEG, "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", src, "-frames:v", "1",
+                 "-vf", f"scale={width}:-2", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"])
+    except RuntimeError:
+        return None
     raw = np.frombuffer(r.stdout, np.uint8)
     h = raw.size // (width * 3)
-    return raw[: h * width * 3].reshape(h, width, 3)
+    return raw[: h * width * 3].reshape(h, width, 3) if h else None
+
+
+def grab_frame(src: str, t: float, width: int = 540) -> np.ndarray:
+    """Frame RGB (já rotacionado) no tempo t. Nunca devolve imagem vazia.
+
+    Pedir um frame em cima do fim do vídeo (ou depois dele) faz o ffmpeg não
+    escrever byte nenhum, e aí o array vazio estourava lá adiante no OpenCV com
+    "(-215:Assertion failed) !_src.empty() in function cv::cvtColor" — um erro
+    que não dizia nada a quem estava usando o programa. Acontece de verdade: a
+    duração que o ffprobe lê é a do contêiner, que num .MOV costuma ser um
+    pouco maior que a do vídeo, e um take de meio segundo não tem frame nenhum
+    depois de 0,47 s.
+
+    Então aqui se insiste: o tempo pedido, um pouco antes, e por fim o primeiro
+    frame. Se nem assim vier imagem (arquivo quebrado, codec que o ffmpeg não
+    abre), devolve um frame preto no formato do vídeo — um quadro preto na
+    contact sheet diz muito mais do que o programa morrer.
+    """
+    vistos = []
+    for tt in (max(t, 0.0), max(t - 0.35, 0.0), max(t - 1.0, 0.0), 0.0):
+        if tt in vistos:
+            continue
+        vistos.append(tt)
+        img = _frame_bruto(src, tt, width)
+        if img is not None and img.size:
+            return img
+    try:
+        info = probe(Path(src))
+        alt = int(round(width * info["height"] / max(1, info["width"]))) // 2 * 2
+    except Exception:
+        alt = width * 16 // 9 // 2 * 2
+    return np.zeros((max(2, alt), width, 3), np.uint8)
 
 
 def save_json(obj, path: Path):

@@ -135,6 +135,9 @@ def contact_sheet(items: list[tuple[str, str, float]], out: Path, cols: int = 4,
         cv2.rectangle(img, (0, 0), (img.shape[1], 34), (0, 0, 0), -1)
         cv2.putText(img, label, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
         tiles.append(img)
+    if not tiles:
+        cv2.imwrite(str(out), np.zeros((tile_w * 16 // 9, tile_w, 3), np.uint8))
+        return out
     th = max(t.shape[0] for t in tiles)
     tiles = [cv2.copyMakeBorder(t, 0, th - t.shape[0], 0, 0, cv2.BORDER_CONSTANT) for t in tiles]
     while len(tiles) % cols:
