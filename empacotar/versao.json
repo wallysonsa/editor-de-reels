@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.8",
+  "codigo": "1.0.9",
   "runtime_minimo": "1.0.0",
-  "notas": "O registro agora mostra os arquivos que ficaram de fora do inventário e por quê, em vez de ignorá-los calado. E a lista de formatos aceitos cresceu: .mts e .m2ts de filmadora, .webm de gravação de tela, e outros."
+  "notas": "Corrige o erro \"cv::cvtColor !_src.empty()\", que aparecia numa caixa de erro sem explicação e interrompia o trabalho. Pedir um frame em cima do fim do vídeo (ou depois dele) fazia o ffmpeg não devolver imagem nenhuma, e o quadro vazio estourava no OpenCV — acontece com take curto e com .MOV, cuja duração lida é um pouco maior que a do vídeo. Agora o programa tenta um tempo um pouco antes, depois o primeiro frame, e só em último caso usa um quadro preto. O registro também avisa quando o corte inteiro fica abaixo de 2 segundos, em vez de montar um vídeo de meio segundo calado."
 }

@@ -188,6 +188,12 @@ class Job:
         for n in self.tl["notes"]:
             self.log("· " + n)
         self.log(f"Duração prevista: {self.tl['total']:.1f}s · {len(self.tl['cards'])} cards")
+        if self.tl["total"] < 2.0:
+            # Meio segundo de vídeo quase nunca é o que se queria: ou sobrou uma
+            # frase só marcada na Sequência, ou a transcrição pegou pouca fala.
+            self.log(f"Atenção: o corte inteiro tem {self.tl['total']:.1f} s. Confira na aba "
+                     "Sequência se as frases que você quer estão marcadas; se a lista estiver "
+                     "curta demais, a transcrição pegou pouca fala desse take.")
         return self.tl
 
     def cut_signature(self) -> str:
