@@ -111,6 +111,9 @@ subirem versão, com o número entre parênteses:
   câmera lenta saía curta. Por isso o `fps` explícito em `_broll_filter`. Onde o estilo
   tem transição, uma peça curta trunca a cadeia de xfade inteira e o vídeo congela no
   meio — o sintoma não aparece perto da causa.
+- **A checagem de atualização pergunta ao GitHub antes de olhar o disco.** Na ordem
+  contrária, uma camada baixada e nunca ativada vira o teto do programa: ele anuncia a
+  versão que está na pasta `codigo/`, volta, e nunca enxerga a que acabou de sair.
 - Arquivo que o inventário deixou de fora é **listado**, não ignorado em silêncio.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.

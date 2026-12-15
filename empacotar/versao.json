@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.17",
+  "codigo": "1.0.18",
   "runtime_minimo": "1.0.0",
-  "notas": "O estilo Sem áudio volta a montar o vídeo inteiro. Quando um clipe entrava em câmera lenta, a peça saía com menos quadros do que o corte previa, e a transição seguinte cortava fora todo o resto: o vídeo congelava por volta dos cinco segundos e não terminava. No Evento o mesmo defeito encurtava em silêncio os apoios em câmera lenta. Os dois estilos agora entregam a duração que o plano mostra na tela."
+  "notas": "Checar atualizações volta a enxergar a versão mais nova. Quando havia uma atualização baixada e que ainda não tinha entrado, o programa anunciava essa e nem chegava a perguntar ao GitHub: ficava preso numa versão velha por mais coisa nova que saísse. Agora ele pergunta primeiro, e só oferece reiniciar quando o que está no disco já é o mais novo que existe. Traz junto o conserto do estilo Sem áudio, que congelava por volta dos cinco segundos e não terminava o vídeo."
 }

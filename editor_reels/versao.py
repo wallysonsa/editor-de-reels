@@ -6,7 +6,7 @@ RUNTIME_MINIMO — a versão mínima do instalador que consegue rodar este códi
 REPO           — de onde o programa busca atualização.
 """
 
-CODIGO = "1.0.17"
+CODIGO = "1.0.18"
 RUNTIME_MINIMO = "1.0.0"
 REPO = "wallysonsa/editor-de-reels"
 RAMO = "main"

@@ -565,29 +565,30 @@ class App(tk.Tk):
             messagebox.showinfo("Atualização",
                                 "Tem um trabalho rodando. Espere ele terminar para atualizar.")
             return
-        pend = atualizacao.pendente()
-        if pend:
-            # baixada numa checagem anterior e nunca ativada: reiniciar resolve, baixar de novo não
-            self.log(f"A versão {pend} já está baixada neste computador, mas o programa ainda "
-                     f"está rodando a {versao.CODIGO}.")
-            if messagebox.askyesno("Atualização",
-                                   f"A versão {pend} já está baixada aqui, mas o programa está "
-                                   f"rodando a {versao.CODIGO}.\n\nEla entra quando o programa "
-                                   "abrir de novo. Reiniciar agora?"):
-                self._atualizou(pend, ja_instalada=True)
-            return
         self._upd_pronto(False, "Checando…")
         self.log(f"Checando se há versão nova (esta é a {versao.CODIGO})...")
 
         def trabalho():
+            # A checagem fala com o GitHub ANTES de olhar o que já está no disco. Na ordem
+            # contrária, uma camada baixada e nunca ativada virava o teto do programa: ele
+            # anunciava a versão que estava no disco, voltava, e nunca enxergava a que
+            # acabara de sair -- a atualização parecia emperrada numa versão velha.
             try:
                 info = atualizacao.verificar()
             except Exception as e:
-                self.q.put(("done", lambda e=e: self._aviso_upd(
-                    f"Não deu para checar agora.\n\n{e}\n\n"
-                    "Veja se este computador está na internet.", alerta=True)))
+                pend = atualizacao.pendente()
+                fim = (f"\n\nA versão {pend} já está baixada aqui e entra quando o programa "
+                       "abrir de novo." if pend
+                       else "\n\nVeja se este computador está na internet.")
+                self.q.put(("done", lambda e=e, f=fim: self._aviso_upd(
+                    f"Não deu para checar agora.\n\n{e}{f}", alerta=True)))
                 return
             if not info:
+                pend = atualizacao.pendente()
+                if pend:
+                    # a mais nova do GitHub já está aqui: reiniciar resolve, baixar de novo não
+                    self.q.put(("done", lambda p=pend: self._reiniciar_pendente(p)))
+                    return
                 self.q.put(("done", lambda: self._aviso_upd(
                     f"Você já está na versão mais nova ({versao.CODIGO}).\n\n"
                     "É o que o GitHub está entregando agora para este computador.")))
@@ -595,6 +596,17 @@ class App(tk.Tk):
             self.q.put(("done", lambda i=info: self._confirmar_atualizacao(i)))
 
         threading.Thread(target=trabalho, daemon=True).start()
+
+    def _reiniciar_pendente(self, pend: str):
+        """A mais nova que existe já está baixada aqui, só não entrou ainda."""
+        self._upd_pronto()
+        self.log(f"A versão {pend} já está baixada neste computador, mas o programa ainda "
+                 f"está rodando a {versao.CODIGO}.")
+        if messagebox.askyesno("Atualização",
+                               f"A versão {pend} já está baixada aqui, mas o programa está "
+                               f"rodando a {versao.CODIGO}.\n\nEla entra quando o programa "
+                               "abrir de novo. Reiniciar agora?"):
+            self._atualizou(pend, ja_instalada=True)
 
     def _aviso_upd(self, msg: str, alerta: bool = False):
         """Devolve o botão ao normal e conta o que aconteceu."""
@@ -622,6 +634,10 @@ class App(tk.Tk):
             return
         notas = str(info.get("notas", "")).strip()
         texto = f"Versão {nova} disponível (você tem a {versao.CODIGO})."
+        pend = atualizacao.pendente()
+        if pend and pend != nova:
+            texto += (f" A {pend}, baixada antes e que nunca chegou a entrar, fica para trás: "
+                      f"quem entra é a {nova}.")
         if notas:
             texto += f"\n\n{notas}"
         texto += "\n\nBaixar e instalar agora?"
