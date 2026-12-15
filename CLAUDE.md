@@ -106,6 +106,11 @@ subirem versão, com o número entre parênteses:
   decide onde cai, com `media.faixa`. Era por isso que a barra andava para trás.
 - Chamada longa do ffmpeg usa `media.run_prog`, que lê o `-progress` e vai dizendo onde
   está. Sem isso a barra fica muda por minutos e a previsão de término congela.
+- **Filtro que estica tempo não cria quadro.** `setpts` remarca os tempos e o `zoompan`
+  logo abaixo re-crava o stream no `fps` dele, descartando o esticamento: a peça em
+  câmera lenta saía curta. Por isso o `fps` explícito em `_broll_filter`. Onde o estilo
+  tem transição, uma peça curta trunca a cadeia de xfade inteira e o vídeo congela no
+  meio — o sintoma não aparece perto da causa.
 - Arquivo que o inventário deixou de fora é **listado**, não ignorado em silêncio.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.

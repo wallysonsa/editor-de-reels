@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.16",
+  "codigo": "1.0.17",
   "runtime_minimo": "1.0.0",
-  "notas": "O render deixa de travar no meio e termina mais rápido. Vídeo com muitos takes — evento, principalmente — podia parar na metade e nunca terminar, porque a montagem pedia memória demais de uma vez; agora ela é feita por partes e usa cerca de um quinto do que usava. A barra e a previsão de término também passam a andar certo: antes elas voltavam atrás no meio do caminho e congelavam justo nos trechos mais demorados."
+  "notas": "O estilo Sem áudio volta a montar o vídeo inteiro. Quando um clipe entrava em câmera lenta, a peça saía com menos quadros do que o corte previa, e a transição seguinte cortava fora todo o resto: o vídeo congelava por volta dos cinco segundos e não terminava. No Evento o mesmo defeito encurtava em silêncio os apoios em câmera lenta. Os dois estilos agora entregam a duração que o plano mostra na tela."
 }

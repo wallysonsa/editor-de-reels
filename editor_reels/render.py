@@ -127,6 +127,13 @@ def _broll_filter(bi: int, path: str, start: float, frames: int, label: str,
     dur = frames / FPS
     v = vel or 1.0
     pts = "PTS-STARTPTS" if not vel else f"(PTS-STARTPTS)/{v}"
+    # O setpts da câmera lenta só estica os TEMPOS: ele não cria frame nenhum, e o
+    # zoompan logo abaixo re-crava o stream no fps dele, jogando o esticamento fora.
+    # A peça saía curta — 66 frames onde o plano pediu 76, a 0,75x. No Evento isso
+    # encolhia o apoio em silêncio; no estilo com transição era pior, porque os
+    # offsets do xfade foram calculados com o número cheio: a cadeia truncava e o
+    # vídeo congelava no meio. Este fps gera os frames que o esticamento pede.
+    estica = f"fps={FPS}," if vel else ""
     amt = float((zoom or {}).get("amt", 0.07))
     if (zoom or {}).get("modo") == "out":
         z = f"{1 + amt:.3f}-{amt:.3f}*on/{frames}"      # começa fechado e abre
@@ -141,7 +148,7 @@ def _broll_filter(bi: int, path: str, start: float, frames: int, label: str,
     sw = min(cw, _par(W * teto))
     sh = min(ch, _par(H * teto))
     escala = "" if (sw, sh) == (cw, ch) else f"scale={sw}:{sh}:flags=lanczos,"
-    return (f"[{bi}:v]trim={start}:{start + dur * v + 0.3},setpts={pts},"
+    return (f"[{bi}:v]trim={start}:{start + dur * v + 0.3},setpts={pts},{estica}"
             f"crop={cw}:{ch}:{x}:{y},{escala}"
             f"zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
             f"trim=end_frame={frames},setpts=PTS-STARTPTS,settb=AVTB,setsar=1[{label}]")
