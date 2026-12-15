@@ -200,18 +200,24 @@ def _descrever(tl: dict, est: dict, fade: float) -> tuple[list[dict], list[dict]
     return v, a
 
 
-def _junta(labels: list[str], durs: list[float], trans: dict | None) -> tuple[list[str], float]:
+def _junta(labels: list[str], durs: list[float], trans: dict | None,
+           tipos: list[str] | None = None) -> tuple[list[str], float]:
     """Emenda as peças de um lote: corte seco (concat) ou cruzado (xfade).
 
     Devolve os filtros e quantos segundos o lote dura — cada xfade come "dur"
     segundos, então o offset do seguinte anda sobre o que já foi montado.
+
+    "tipos" é o efeito de cada emenda DESTA cadeia, já recortado da sequência
+    inteira. Tem de vir recortado: numerar de zero dentro de cada lote reiniciaria
+    o ciclo de efeitos a cada quatro clipes, e a variedade das transições é
+    justamente o que o estilo quer.
     """
     n = len(labels)
     if not trans or n == 1:
         return ([f"{''.join(labels)}concat=n={n}:v=1:a=0[vc]"] if n > 1
                 else [f"{labels[0]}null[vc]"]), sum(durs)
     d = float(trans["dur"])
-    tipos = trans.get("tipos") or ["fade"]
+    tipos = tipos or trans.get("tipos") or ["fade"]
     filtros = []
     atual, acc = labels[0], durs[0]
     for k, lbl in enumerate(labels[1:]):
@@ -247,6 +253,9 @@ def _render_video(vpecas: list[dict], tl: dict, est: dict, work: Path,
     feito = 0
     partes: list[Path] = []
     durs: list[float] = []
+    feito_pecas = 0
+    bordas: list[int] = []
+    todos = (trans or {}).get("tipos") or []
     # Dentro desta etapa os lotes ocupam até 0,80 quando ainda vem o cruzamento das
     # transições depois; sem transição eles são a etapa inteira. Onde isto cai no
     # progresso total quem decide é o pipeline, com media.faixa.
@@ -269,7 +278,9 @@ def _render_video(vpecas: list[dict], tl: dict, est: dict, work: Path,
             lbl = f"v{n}"
             filtros.append(pc["tpl"].replace("@I@", str(indice[pc["path"]])).replace("@L@", lbl))
             labels.append(f"[{lbl}]")
-        emenda, dur = _junta(labels, [p["frames"] / FPS for p in lote], trans)
+        # as emendas de dentro deste lote, na numeração da sequência inteira
+        emenda, dur = _junta(labels, [p["frames"] / FPS for p in lote], trans,
+                             todos[feito_pecas:feito_pecas + len(lote) - 1] or None)
         filtros += emenda
         # A imagem congelada do fim (é dela que a vinheta sai por dissolve) entra só
         # no último lote. Com transição ela fica para o cruzamento final — a não ser
@@ -291,6 +302,9 @@ def _render_video(vpecas: list[dict], tl: dict, est: dict, work: Path,
                        lambda f, i=inicio, s=fatia, li=li, n=len(lotes):
                            progress(f"Renderizando cortes · lote {li + 1} de {n}", i + s * f))
         feito += sum(p["frames"] for p in lote)
+        feito_pecas += len(lote)
+        if not ultimo:
+            bordas.append(feito_pecas - 1)   # emenda entre este lote e o próximo
         partes.append(parte)
         durs.append(dur)
     if len(partes) == 1:
@@ -302,7 +316,10 @@ def _render_video(vpecas: list[dict], tl: dict, est: dict, work: Path,
         inputs = []
         for pt in partes:
             inputs += ["-an", "-i", str(pt)]
-        filtros, dur = _junta([f"[{i}:v]" for i in range(len(partes))], durs, trans)
+        # e as emendas ENTRE lotes são as que ficaram de fora acima: a que une o
+        # último clipe de um lote ao primeiro do seguinte
+        filtros, dur = _junta([f"[{i}:v]" for i in range(len(partes))], durs, trans,
+                              [todos[j] for j in bordas] or None)
         tpad = f",tpad=stop_mode=clone:stop_duration={cauda}" if cauda else ""
         filtros.append(f"[vc]null{tpad}[vout]")
         progress("Cruzando as transições", 0.80)
