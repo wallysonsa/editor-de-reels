@@ -149,7 +149,9 @@ class App(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        self.title("Editor de Reels")
+        # a versão vai no título: é a primeira coisa a conferir quando alguém diz
+        # que a atualização não entrou
+        self.title(f"Editor de Reels {versao.CODIGO}")
         self.geometry("1280x820")
         self.minsize(1120, 700)
         self.configure(bg=BG)
@@ -561,8 +563,19 @@ class App(tk.Tk):
             messagebox.showinfo("Atualização",
                                 "Tem um trabalho rodando. Espere ele terminar para atualizar.")
             return
+        pend = atualizacao.pendente()
+        if pend:
+            # baixada numa checagem anterior e nunca ativada: reiniciar resolve, baixar de novo não
+            self.log(f"A versão {pend} já está baixada neste computador, mas o programa ainda "
+                     f"está rodando a {versao.CODIGO}.")
+            if messagebox.askyesno("Atualização",
+                                   f"A versão {pend} já está baixada aqui, mas o programa está "
+                                   f"rodando a {versao.CODIGO}.\n\nEla entra quando o programa "
+                                   "abrir de novo. Reiniciar agora?"):
+                self._atualizou(pend, ja_instalada=True)
+            return
         self._upd_pronto(False, "Checando…")
-        self.log("Checando se há versão nova...")
+        self.log(f"Checando se há versão nova (esta é a {versao.CODIGO})...")
 
         def trabalho():
             try:
@@ -574,7 +587,8 @@ class App(tk.Tk):
                 return
             if not info:
                 self.q.put(("done", lambda: self._aviso_upd(
-                    f"Você já está na versão mais nova ({versao.CODIGO}).")))
+                    f"Você já está na versão mais nova ({versao.CODIGO}).\n\n"
+                    "É o que o GitHub está entregando agora para este computador.")))
                 return
             self.q.put(("done", lambda i=info: self._confirmar_atualizacao(i)))
 
@@ -625,10 +639,10 @@ class App(tk.Tk):
 
         threading.Thread(target=trabalho, daemon=True).start()
 
-    def _atualizou(self, nova: str):
+    def _atualizou(self, nova: str, ja_instalada: bool = False):
         """Instalado. O programa se fecha e abre de novo na versão nova."""
         self._upd_pronto()
-        if not messagebox.askyesno(
+        if not ja_instalada and not messagebox.askyesno(
                 "Atualização",
                 f"Versão {nova} instalada.\n\n"
                 "O programa precisa abrir de novo para usá-la. Reiniciar agora?"):
@@ -1507,7 +1521,9 @@ class ContaDialog(tk.Toplevel):
         ttk.Button(rodape, text="Salvar", command=self._salvar,
                    style="Accent.TButton").pack(side="right")
 
-        tk.Label(self, text=f"código {versao.CODIGO} · instalador {arranque.versao_runtime()}",
+        pend = atualizacao.pendente()
+        tk.Label(self, text=f"código {versao.CODIGO} · instalador {arranque.versao_runtime()}"
+                 + (f" · {pend} baixada, entra ao reabrir" if pend else ""),
                  bg=PANEL, fg=MUTED, font=("Segoe UI", 8)).pack(anchor="w", pady=(10, 0))
         self._pintar()
         self._conferir_assinatura()

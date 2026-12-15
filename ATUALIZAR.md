@@ -172,3 +172,8 @@ E o diagnóstico, que é mais curto e diz de onde o código está sendo carregad
 Os dois estão no Menu Iniciar, em **Editor de Reels**. É por aí que se descobre se o
 problema é instalação, atualização ou conta. O `gerar.ps1` roda o autoteste antes de
 fechar o instalador, justamente para um pacote incompleto não sair daqui.
+
+## Conferir qual versão está rodando
+O número aparece no título da janela (*Editor de Reels 1.0.15*) e no rodapé das configurações (engrenagem), como `código 1.0.15 · instalador 1.0.0`.
+
+Se o rodapé disser *“1.0.16 baixada, entra ao reabrir”*, a versão nova já está no computador e só falta fechar e abrir o programa — clicar em Checar atualizações de novo não adianta, e desde a 1.0.15 o programa oferece reiniciar em vez de baixar outra vez.

@@ -74,6 +74,23 @@ def instalada() -> str:
     return versao.CODIGO
 
 
+def baixada() -> str:
+    """A versão mais nova que já está em disco — pode não ser a que está rodando."""
+    camadas = arranque.camadas()
+    return camadas[0][0] if camadas else instalada()
+
+
+def pendente() -> str:
+    """Versão já baixada que só entra quando o programa abrir de novo ("" se não há).
+
+    Sem isto, quem instalava e não reiniciava via o programa continuar na versão
+    velha e oferecer a mesma atualização de novo, baixa após baixa, parecendo que a
+    atualização não funciona.
+    """
+    b = baixada()
+    return b if _partes(b) > _partes(instalada()) else ""
+
+
 def modo_desenvolvimento() -> bool:
     """True quando o programa roda do código-fonte, dentro de um clone do Git.
 
@@ -125,7 +142,9 @@ def verificar(timeout: int = 15) -> dict | None:
         info = json.loads(r.read().decode("utf-8"))
 
     nova = str(info.get("codigo", "0"))
-    if _partes(nova) <= _partes(instalada()):
+    # compara com a mais nova que existe no computador, não só com a que está rodando:
+    # uma camada baixada e ainda não ativa já é essa versão
+    if _partes(nova) <= max(_partes(instalada()), _partes(baixada())):
         return None
     info["codigo"] = nova
     info.setdefault("runtime_minimo", "1.0.0")
