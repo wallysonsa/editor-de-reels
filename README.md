@@ -36,7 +36,7 @@ qual falhou, se alguma falhar.
    de ação social: cartelas sóbrias, câmera lenta no momento emotivo, sem efeito sonoro e
    vinheta da logo), somando *Dinâmico até 45 s* se quiser ritmo rápido e teto de duração.
    Depois **Analisar e planejar**.
-3. Revise em três abas: **Sequência** (tira e devolve frases, troca o B-roll),
+3. Revise em três abas: **Sequência** (tira e devolve frases ou o take inteiro, troca o B-roll),
    **Cards** (prévia sobre o frame, edita o texto, escolhe a cor) e
    **Legendas** (blocos já sincronizados com a fala).
 4. **Renderizar**.

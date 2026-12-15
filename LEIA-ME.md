@@ -15,7 +15,7 @@ A lateral mostra os quatro passos, os números do vídeo (duração, cards, trec
 2. **Estilo do vídeo** — marque como este vídeo deve ser editado (veja abaixo) e clique em
    **Analisar e planejar**: transcreve, limpa os cortes e monta o plano criativo.
 3. Revise nas abas:
-   - **Sequência**: espaço (ou clique duplo) tira e devolve uma frase; clique duplo na coluna *Apoio* troca o B-roll da narração.
+   - **Sequência**: espaço (ou clique duplo) tira e devolve uma frase. Na linha do take — a que mostra o nome do arquivo — a mesma tecla **tira o take inteiro**, para quando um take não ficou bom; apertando de novo ele volta com as mesmas frases que estavam marcadas. Clique duplo na coluna *Apoio* troca o B-roll da narração.
    - **Cards**: clique mostra a **prévia** do card sobre o frame do vídeo; clique duplo edita o texto; espaço remove. Abaixo da prévia você troca a **cor dos cards**.
    - **Legendas**: a fala já vem quebrada em blocos sincronizados. Clique duplo (ou Enter) corrige o texto de um bloco.
 4. **Renderizar** — gera o vídeo, confere e escreve o relatório.

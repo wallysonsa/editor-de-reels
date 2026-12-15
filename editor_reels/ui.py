@@ -157,6 +157,7 @@ class App(tk.Tk):
         self.job: pipeline.Job | None = None
         self.folder: Path | None = None
         self.edits = 0
+        self.takes_fora: dict[str, list[str]] = {}   # take tirado -> frases que estavam ligadas
         self.step = 0
         self.t_start = None
         self.ocupado = False
@@ -661,7 +662,8 @@ class App(tk.Tk):
 
     def _build_seq(self):
         f = self.tab_seq
-        ttk.Label(f, text="Espaço (ou clique duplo) tira e devolve uma frase · clique duplo na coluna Apoio troca o B-roll",
+        ttk.Label(f, text="Espaço (ou clique duplo) tira e devolve uma frase · na linha do take, "
+                          "tira o take inteiro · clique duplo na coluna Apoio troca o B-roll",
                   style="MutedP.TLabel").pack(anchor="w", pady=(0, 10))
         w = ttk.Frame(f, style="Panel.TFrame")
         w.pack(fill="both", expand=True)
@@ -1068,6 +1070,7 @@ class App(tk.Tk):
         self.job = None
         self.folder = None
         self.edits = 0
+        self.takes_fora = {}
         self.lbl_job.config(text="nenhum trabalho aberto")
         self.tree.delete(*self.tree.get_children())
         self.ctree.delete(*self.ctree.get_children())
@@ -1128,6 +1131,7 @@ class App(tk.Tk):
             self.job = job
             self.folder = job.src
             self.edits = 0
+            self.takes_fora = {}
             self.q.put(("done", lambda: self.lbl_job.config(text=job.name)))
             self.q.put(("done", lambda: self._estilo_set(job.est.get("selecao", ["produto"]))))
             self.q.put(("done", self._fill))
@@ -1202,9 +1206,11 @@ class App(tk.Tk):
             if not t:
                 continue
             kind = "narração" if t["tipo"] == "narracao" else "câmera"
+            ligado = bool(s["frases"])
             node = self.tree.insert("", "end", iid=f"take|{s['take']}",
-                                    text=f"{t['id']}   {t['arquivo']}  ({kind})",
-                                    values=("", s.get("apoio", "") or "—"), open=True, tags=("take",))
+                                    text=("☑  " if ligado else "☐  ") + f"{t['id']}   {t['arquivo']}  ({kind})",
+                                    values=("", s.get("apoio", "") or "—"), open=True,
+                                    tags=("take",) if ligado else ("take", "off"))
             for f in t["frases"]:
                 on = f["id"] in s["frases"]
                 self.tree.insert(node, "end", iid=f"{s['take']}|{f['id']}",
@@ -1256,7 +1262,12 @@ class App(tk.Tk):
 
     def _rebuild(self):
         self.job.save_plan()                 # cores e textos editados ficam no plano.json
-        self.job.build_timeline()
+        try:
+            self.job.build_timeline()
+        except RuntimeError as e:
+            # tirar o último take (ou a última frase) esvazia a sequência: avisa e deixa
+            # a janela utilizável, para o usuário devolver o que quiser de volta
+            self.log(str(e))
         self._fill_cards()
         self._fill_legendas()
         self._fill_info()
@@ -1294,7 +1305,10 @@ class App(tk.Tk):
     # ------------------------------------------------------------------ edição
     def _toggle(self, _e=None):
         iid = self.tree.focus()
-        if not iid or "|" not in iid or iid.startswith("take|"):
+        if not iid or "|" not in iid:
+            return
+        if iid.startswith("take|"):
+            self._toggle_take(iid.split("|", 1)[1])
             return
         take, fid = iid.split("|")
         seq = next(s for s in self.job.plan["sequencia"] if s["take"] == take)
@@ -1307,6 +1321,40 @@ class App(tk.Tk):
             self.tree.item(iid, text="☑  " + txt, tags=())
         self.edits += 1
         self._rebuild()
+
+    def _toggle_take(self, take: str):
+        """Tira (ou devolve) o take inteiro de uma vez.
+
+        É o caso de "não gostei daquele take": em vez de desmarcar frase por frase,
+        sai tudo numa tecla. As frases que estavam ligadas ficam guardadas, então
+        devolver o take traz exatamente a seleção de antes — e não as frases que o
+        plano já tinha descartado por tropeço ou repetição.
+        """
+        seq = next((x for x in self.job.plan["sequencia"] if x["take"] == take), None)
+        if not seq:
+            return
+        if seq["frases"]:
+            self.takes_fora[take] = list(seq["frases"])
+            seq["frases"] = []
+            self.log(f"Take {take} fora do vídeo ({len(self.takes_fora[take])} frases).")
+        else:
+            todas = [f["id"] for t in self.job.an["takes"] if t["id"] == take for f in t["frases"]]
+            seq["frases"] = self.takes_fora.pop(take, None) or todas
+            self.log(f"Take {take} de volta ({len(seq['frases'])} frases).")
+        self.edits += 1
+        self._pintar_take(take, seq)
+        self._rebuild()
+
+    def _pintar_take(self, take: str, seq: dict):
+        """Acerta as marcas do take e das frases dele, sem refazer a árvore toda."""
+        node = f"take|{take}"
+        ligado = bool(seq["frases"])
+        self.tree.item(node, text=("☑  " if ligado else "☐  ") + self.tree.item(node, "text")[3:],
+                       tags=("take",) if ligado else ("take", "off"))
+        for iid in self.tree.get_children(node):
+            on = iid.split("|", 1)[1] in seq["frases"]
+            self.tree.item(iid, text=("☑  " if on else "☐  ") + self.tree.item(iid, "text")[3:],
+                           tags=() if on else ("off",))
 
     def _tree_click(self, e):
         iid = self.tree.identify_row(e.y)
@@ -1325,6 +1373,8 @@ class App(tk.Tk):
             self.tree.item(iid, values=("", nxt or "—"))
             self.edits += 1
             self._rebuild()
+        else:
+            self._toggle_take(iid.split("|", 1)[1])
 
     def _plan_card(self, c):
         for pc in self.job.plan["cards"]:
