@@ -1224,7 +1224,8 @@ class App(tk.Tk):
     def _fill_cards(self):
         self.ctree.delete(*self.ctree.get_children())
         for i, c in enumerate(self.job.tl["cards"]):
-            txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), *c.get("itens", [])] if x)
+            txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), c.get("subtitulo"),
+                                        *c.get("itens", [])] if x)
             tags = ()
             cor = (c.get("cor") or {}).get("primaria")
             if cor:                               # card com cor propria: a linha sai nessa cor
@@ -1358,8 +1359,8 @@ class App(tk.Tk):
     def _after_card_edit(self, antes: dict, depois: dict):
         self.edits += 1
         pairs = {}
-        for a, b in zip([antes.get("titulo"), antes.get("pilula")] + antes.get("itens", []),
-                        [depois.get("titulo"), depois.get("pilula")] + depois.get("itens", [])):
+        for a, b in zip([antes.get("titulo"), antes.get("pilula"), antes.get("subtitulo")] + antes.get("itens", []),
+                        [depois.get("titulo"), depois.get("pilula"), depois.get("subtitulo")] + depois.get("itens", [])):
             if a and b and a != b and len(a.split()) == len(b.split()) == 1:
                 pairs[a] = b
         if pairs:
@@ -1595,7 +1596,8 @@ class CardDialog(tk.Toplevel):
         self.antes = {k: (list(v) if isinstance(v, list) else v) for k, v in card.items()}
         words = [w["w"] for w in job.tl["words"] if w["frase"] == card["frase"]]
         rows = [("Tipo", "tipo", planner.CARD_TYPES), ("Pílula (texto pequeno)", "pilula", None),
-                ("Título (texto grande)", "titulo", None), ("Palavra do título em cor", "destaque", None),
+                ("Título (texto grande)", "titulo", None), ("Subtítulo (só na cartela)", "subtitulo", None),
+                ("Palavra do título em cor", "destaque", None),
                 ("Entra na palavra", "palavra", words), ("Itens (separe com ;)", "itens", None)]
         self.vars = {}
         for i, (label, key, options) in enumerate(rows):
@@ -1610,7 +1612,8 @@ class CardDialog(tk.Toplevel):
             else:
                 w = ttk.Entry(self, textvariable=v, width=48)
             w.grid(row=i, column=1, sticky="we", pady=6)
-        tk.Label(self, text="Os textos saem em CAIXA ALTA no vídeo.", bg=PANEL, fg=MUTED,
+        tk.Label(self, text="Os textos saem em CAIXA ALTA no vídeo — na cartela do documentário, "
+                            "só o subtítulo.", bg=PANEL, fg=MUTED,
                  font=("Segoe UI", 8)).grid(row=len(rows), column=1, sticky="w")
         self.columnconfigure(1, weight=1)
         b = ttk.Frame(self, style="Panel.TFrame")

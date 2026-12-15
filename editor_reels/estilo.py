@@ -13,18 +13,49 @@ from . import config, media
 ARQ = "estilo.json"
 OPCOES = [
     ("produto", "Produto", "cortes limpos e motion graphics no padrão aprovado"),
-    ("evento", "Evento", "recap de evento (ainda pelo agente da pasta vigiada)"),
+    ("evento", "Evento", "documentário de ação social: cartelas sóbrias, apoio longo e vinheta da logo"),
     ("dinamico", "Dinâmico até 45 s", "ritmo rápido, no máximo 45 segundos"),
 ]
 
 
+# O que vale quando nem o ritmo nem o tipo dizem nada. Assim o resto do programa
+# lê sempre est["cor"], est["som"]... sem precisar saber qual estilo está ligado.
+PADROES = {
+    "doc": False,                 # acabamento documentário (cartela, grade, vinheta)
+    "cor": None,                  # None = config.COLOR_FILTER
+    "som": None,                  # None = config.SOM_LIGADO
+    "loudnorm_estatico": False,
+    "vinheta": False,
+    "lento": None,                # fator de câmera lenta nos apoios emotivos
+    "cartela": None,
+    "legenda": {},
+}
+
+
 def resolver(selecao) -> dict:
-    """Combinação marcada -> parâmetros efetivos. Dinâmico soma com Produto ou Evento."""
+    """Combinação marcada -> parâmetros efetivos. Dinâmico soma com Produto ou Evento.
+
+    Três camadas, nesta ordem: os padrões acima, o RITMO (padrão / dinâmico até 45 s)
+    e o TIPO (produto / evento). O tipo entra por cima porque é ele que define o
+    acabamento; só o limite de duração continua sendo do ritmo.
+    """
     sel = [s for s, _, _ in OPCOES if s in set(selecao or [])]
-    base = dict(config.ESTILOS["dinamico" if "dinamico" in sel else "padrao"])
-    base["id"] = "dinamico" if "dinamico" in sel else "padrao"
-    base["tipo"] = "evento" if "evento" in sel else "produto"
-    base["selecao"] = sel or ["produto"]
+    rid = "dinamico" if "dinamico" in sel else "padrao"
+    tipo = "evento" if "evento" in sel else "produto"
+    base = {**PADROES, **config.ESTILOS[rid]}
+    dur_max = base.get("dur_max")
+    base.update(config.TIPOS.get(tipo, {}))
+    base["dur_max"] = dur_max
+    base["cor"] = base["cor"] or config.COLOR_FILTER
+    base["som"] = config.SOM_LIGADO if base["som"] is None else (base["som"] and config.SOM_LIGADO)
+    base.update({"pre_roll": base.get("pre_roll", config.PRE_ROLL),
+                 "post_roll": base.get("post_roll", config.POST_ROLL),
+                 "audio_fade": base.get("audio_fade", config.AUDIO_FADE),
+                 "broll_cut_dur": base.get("broll_cut_dur", config.BROLL_CUT_DUR),
+                 "broll_cut_inicio": base.get("broll_cut_inicio", config.BROLL_CUT_INICIO),
+                 "broll_cut_fim": base.get("broll_cut_fim", config.BROLL_CUT_FIM),
+                 "broll_cut_min_take": base.get("broll_cut_min_take", config.BROLL_CUT_MIN_TAKE),
+                 "id": rid, "tipo": tipo, "selecao": sel or ["produto"]})
     return base
 
 

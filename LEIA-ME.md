@@ -29,11 +29,34 @@ Três botões, que podem ser combinados:
 | Botão | O que faz |
 |---|---|
 | **Produto** | o fluxo de sempre: cortes limpos e motion graphics no padrão aprovado |
-| **Evento** | marca o vídeo como recap de evento. O corte aqui ainda é o de produto — o recap completo (ordem cronológica, transições, B-roll) continua no agente da pasta vigiada |
+| **Evento** | documentário de ação social: cartelas sóbrias, apoio mais longo, câmera lenta no momento emotivo, sem efeito sonoro e vinheta da logo no fim |
 | **Dinâmico até 45 s** | ritmo rápido e teto de 45 segundos. Soma com Produto ou com Evento |
 
 Produto e Evento se excluem; **Dinâmico até 45 s** se soma a qualquer um dos dois. Ao escolher a
 pasta, o programa já marca Produto ou Evento pelo nome dos arquivos — é só conferir.
+
+### O que o Evento faz de diferente
+É um acabamento inteiro, não só um aviso ao Claude. Vale para material de ação social ou
+institucional: um apresentador da marca em câmera, depoimentos de quem recebe, B-roll do dia.
+
+| | Produto | Evento (documentário) |
+|---|---|---|
+| Pausa removida | a partir de 0,18 s | só acima de 0,40 s, deixando 0,15 s — a fala respira |
+| Fala cortada ao meio | pode, para caber no tempo | nunca: sai tropeço, falso começo e repetição, nada mais |
+| Motion graphic | pílula, carimbo, selo, CTA | só **cartela**: barra fina na cor da marca + título discreto no canto superior esquerdo, com subtítulo opcional |
+| Quantas | 1 a cada 3–5 s | no máximo 5 em 100 s (uma a cada ~18 s); a abertura e o fecho nunca saem |
+| B-roll sobre a fala | 1,2 a 2,2 s, a partir de 2 s do take | 2,3 a 3,5 s, só depois de 3,5 s — a pessoa aparece primeiro |
+| Câmera lenta | não | 0,82× nos apoios que o plano marcou como momento emotivo (abraço, mãos, close) |
+| Cor | contraste e saturação de produto | grade documentário: sombra levantada, vinheta discreta, pouca saturação |
+| Legenda | Montserrat 72 px no rodapé | Montserrat 58 px mais acima, até 22 caracteres ou 5 palavras por bloco, sem terminar linha em "de", "para", "que" |
+| Efeito sonoro | whoosh, tick e rise | nenhum — a música você põe no CapCut |
+| Volume | loudnorm numa passada | mede e aplica ganho fixo + limitador, para não comer a fala do fecho |
+| Fim | acaba no último frame | dissolve de 0,42 s para a vinheta da logo, 3,3 s |
+
+**A logo da vinheta é um arquivo seu.** Ponha um PNG de fundo transparente chamado `logo.png`
+na pasta dos brutos (vale só para aquele vídeo) ou em `%LOCALAPPDATA%\EditorDeReels\dados`
+(vale para todos). O fundo sai num gradiente da cor primária escolhida na aba *Cards*. Sem
+logo, o vídeo é entregue sem vinheta e o registro diz onde pôr o arquivo.
 
 O que muda em cada ritmo:
 

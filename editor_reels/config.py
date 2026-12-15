@@ -55,7 +55,18 @@ if CONGELADO and SEMENTE_DIR.is_dir():
 # Saída
 OUT_W, OUT_H, FPS = 1080, 1920, 30
 COLOR_FILTER = "eq=contrast=1.06:saturation=1.12:gamma=1.02,colorbalance=rm=0.03:bm=-0.03,unsharp=5:5:0.4"
+# Grade documentário: contraste quase neutro, sombra levantada, frio no claro e
+# quente na sombra, vinheta discreta. Menos saturada que a de produto de propósito.
+COLOR_FILTER_DOC = ("eq=contrast=1.03:saturation=1.02:gamma=1.03,"
+                    "curves=all='0/0.035 0.25/0.26 0.75/0.77 1/0.985',"
+                    "colorbalance=rs=-0.015:bs=0.025:rm=0.015:bm=-0.015,"
+                    "vignette=PI/5,unsharp=5:5:0.25")
 LOUDNORM = "loudnorm=I=-14:TP=-1.5:LRA=11"
+# O loudnorm de uma passada trabalha com buffer e engole os últimos segundos de
+# áudio — mata a fala de fecho. Onde o fecho é falado (documentário), o programa
+# mede antes e aplica ganho fixo + limitador, que não têm buffer.
+LOUDNORM_ALVO = -14.0
+LIMITADOR = "alimiter=limit=0.84:attack=5:release=50:level=disabled"
 
 # Limpeza (valores da skill aprovada). Não mudam com o estilo.
 PRE_ROLL = 0.06       # antes do ataque da primeira palavra
@@ -89,6 +100,63 @@ ESTILOS = {
     },
 }
 DUR_FOLGA = 1.0       # a duração final fica pelo menos isso abaixo do limite
+
+# ------------------------------------------------------------------ tipo do vídeo
+# O botão Produto/Evento decide o ACABAMENTO; o ritmo acima decide a CADÊNCIA.
+# Os valores daqui entram por cima do ritmo (menos o limite de duração).
+#
+# "evento" é o documentário de ação social aprovado no vídeo da Casa de Nazaré:
+# a história é a protagonista, não o produto. Por isso tudo aqui é mais contido
+# que no estilo de produto — pausa maior antes de cortar (a fala respira), apoio
+# mais longo, cartela discreta no canto em vez de pílula, sem efeito sonoro.
+TIPOS = {
+    "produto": {},                       # o padrão já está nos ritmos acima
+    "evento": {
+        "doc": True,                     # acabamento documentário
+        "gap_cut": 0.40,                 # só corta pausa acima de 0,40 s
+        "gap_keep_before": 0.075,        # e deixa 0,15 s no lugar dela
+        "gap_keep_after": 0.075,
+        "pre_roll": 0.04,
+        "post_roll": 0.12,
+        "audio_fade": 0.018,             # 18 ms em cada emenda
+        "min_zoom_switch": 1.6,          # troca de enquadramento bem mais rara
+        "broll_cada": (3.0, 4.0),        # peças de apoio na narração
+        "cor": COLOR_FILTER_DOC,
+        "card_in": 0.52,
+        "card_out": 0.38,
+        "som": False,                    # sem whoosh/tick: o usuário põe música no CapCut
+        "loudnorm_estatico": True,       # mede e aplica ganho fixo (preserva o fecho)
+        "vinheta": True,                 # fecha com a logo da marca
+        # B-roll por cima da fala: peças longas, e a pessoa fica na tela no começo
+        "broll_cut_dur": (2.3, 3.5),
+        "broll_cut_inicio": 3.5,
+        "broll_cut_fim": 1.5,
+        "broll_cut_min_take": 8.0,
+        "lento": 0.82,                   # câmera lenta nos apoios marcados como emotivos
+        # cartelas: no máximo 5 em 100 s, no canto superior esquerdo
+        "cartela": {"x": 92, "y": 200, "min_gap": 18.0, "por_100s": 5},
+        "legenda": {
+            "tam": 58,
+            "margem_y": 445,             # topo do bloco em ~1330, fora dos botões do Instagram
+            "margem_x": 90,
+            "contorno": 7,
+            "sombra": 0,
+            "max_chars": 22,
+            "max_palavras": 5,
+            "gap": 0.40,
+            "depois": 0.28,
+            "dur_max": 3.6,
+        },
+    },
+}
+
+# Palavras com que uma linha de legenda não pode terminar (o leitor fica pendurado).
+LEGENDA_NAO_TERMINA = {
+    "de", "da", "do", "das", "dos", "a", "o", "as", "os", "e", "em", "no", "na",
+    "nos", "nas", "um", "uma", "uns", "umas", "com", "para", "pra", "por", "que",
+    "se", "ao", "aos", "à", "às", "pelo", "pela", "num", "numa", "sem", "sob",
+    "sobre", "como", "mas", "ou", "the", "of",
+}
 
 # ------------------------------------------------------------------ B-roll sobre a fala
 # Corte seco para o vídeo de apoio por cima do take em câmera: a voz continua,

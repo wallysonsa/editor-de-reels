@@ -157,9 +157,18 @@ def salvar(x: np.ndarray, path: Path) -> Path:
     return path
 
 
-def build(tl: dict, out: Path, log=lambda m: None) -> tuple[Path, list[dict]] | tuple[None, list]:
-    """Gera a trilha de efeitos do vídeo. Devolve (arquivo, eventos)."""
+def build(tl: dict, out: Path, log=lambda m: None,
+          est: dict | None = None) -> tuple[Path, list[dict]] | tuple[None, list]:
+    """Gera a trilha de efeitos do vídeo. Devolve (arquivo, eventos).
+
+    O documentário sai sem efeito nenhum: whoosh e tick são linguagem de vídeo de
+    produto, e a música o usuário põe depois no CapCut.
+    """
+    est = est or tl.get("estilo") or {}
     if not config.SOM_LIGADO:
+        return None, []
+    if est.get("som") is False:
+        log("Estilo documentário: sem efeitos sonoros (ponha a música no CapCut).")
         return None, []
     ev = eventos(tl)
     if not ev:

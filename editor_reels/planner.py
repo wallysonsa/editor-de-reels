@@ -15,16 +15,20 @@ import numpy as np
 
 from . import config, conta, estilo, media, memory
 
-CARD_TYPES = ["titulo", "pilula", "carimbo", "equacao", "selos", "chips", "destaque", "cta"]
+CARD_TYPES = ["titulo", "pilula", "carimbo", "equacao", "selos", "chips", "destaque", "cta", "cartela"]
+# Os únicos tipos que o acabamento documentário aceita (o resto vira cartela).
+CARD_TYPES_DOC = ["cartela"]
 
 _str = {"type": "string"}
 _arr = {"type": "array", "items": {"type": "string"}}
 PLAN_SCHEMA = {
     "type": "object", "additionalProperties": False,
     "required": ["produto", "loja", "paleta", "sequencia", "cards", "prioridades", "correcoes",
-                 "removidos", "observacoes"],
+                 "removidos", "observacoes", "lentos"],
     "properties": {
         "produto": _str, "loja": _str, "observacoes": _str,
+        # apoios que mostram o momento emotivo e entram em câmera lenta (só no documentário)
+        "lentos": _arr,
         "paleta": {"type": "object", "additionalProperties": False, "required": ["primaria", "secundaria"],
                    "properties": {"primaria": _str, "secundaria": _str}},
         "sequencia": {"type": "array", "items": {
@@ -32,10 +36,11 @@ PLAN_SCHEMA = {
             "properties": {"take": _str, "frases": _arr, "apoio": _str}}},
         "cards": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
-            "required": ["tipo", "frase", "palavra", "pilula", "titulo", "destaque", "itens", "palavras_itens", "ate_frase"],
+            "required": ["tipo", "frase", "palavra", "pilula", "titulo", "subtitulo", "destaque",
+                         "itens", "palavras_itens", "ate_frase"],
             "properties": {"tipo": {"type": "string", "enum": CARD_TYPES}, "frase": _str, "palavra": _str,
-                           "pilula": _str, "titulo": _str, "destaque": _str, "itens": _arr,
-                           "palavras_itens": _arr, "ate_frase": _str}}},
+                           "pilula": _str, "titulo": _str, "subtitulo": _str, "destaque": _str,
+                           "itens": _arr, "palavras_itens": _arr, "ate_frase": _str}}},
         "prioridades": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["frase", "nivel"],
             "properties": {"frase": _str, "nivel": {"type": "string",
@@ -76,6 +81,26 @@ PALETA: hex tirados da embalagem/marca (miniaturas). primaria = cor forte da mar
 Responda só com o JSON do esquema."""
 
 
+DOC = """
+
+TIPO: DOCUMENTÁRIO DE AÇÃO SOCIAL. Esqueça o vídeo de produto: aqui a protagonista é a história, não a mercadoria. Material típico: um apresentador da marca falando para a câmera, pessoas da instituição dando depoimento, e B-roll/fotos do dia.
+
+ORDEM: abertura da marca -> apresentação de quem vai falar -> depoimentos da instituição -> momento humano (a cena mais emocionante, com o som dela) -> fala de fecho da marca (agradecimento, convite, próximo ano). A vinheta da logo o programa põe sozinho no fim; não crie card para ela.
+- Junte toda a fala de um mesmo apresentador num bloco só quando ele tiver abertura e fecho: fica mais natural do que espalhar.
+- NUNCA corte uma fala no meio para caber no tempo. Se a fala é boa, ela fica inteira — o programa remove só os silêncios. Em "removidos" entram apenas tropeço, falso começo e frase repetida; depoimento bom nunca é cortado por tamanho.
+- Procure a cena forte escondida num take de apoio (alguém recitando, cantando, agradecendo): se houver fala boa ali, use-a.
+
+CARDS: use SOMENTE o tipo "cartela" — barra fina na cor da marca + "titulo" discreto no canto superior esquerdo, com "subtitulo" opcional (caixa alta, 2 a 4 palavras). NÃO use pilula, carimbo, selos, equacao, chips, destaque nem cta: pílula colorida e título em itálico gigante não combinam com documentário.
+- No máximo 5 cartelas em 100 s (uma a cada ~20 s), sempre sincronizadas com a palavra falada: identificação da marca e da ação, o local, a chamada de ação e o fecho.
+- Nunca escreva o nome das pessoas numa cartela, nem cargo, nem ano.
+
+"lentos": liste os apoios (A1, A2...) que mostram o momento emotivo — abraço, mãos, dança, close de rosto, criança, entrega — e que devem entrar em câmera lenta. Só os emotivos; deixe [] se nenhum for.
+
+PRIORIDADES: depoimento da instituição e momento humano são "principal". Nunca marque um depoimento como "secundario" ou "repeticao" para encurtar o vídeo.
+
+PALETA: a cor da marca (da camiseta, da logo, do material do dia). Ela pinta a barra da cartela e o fundo da vinheta final — escolha um tom que funcione atrás de uma logo branca."""
+
+
 def system_prompt(est: dict | None = None) -> str:
     """O prompt base + o ritmo escolhido nos botões."""
     est = est or estilo.resolver([])
@@ -86,7 +111,9 @@ def system_prompt(est: dict | None = None) -> str:
                  "cada 2-4 s. Mantenha abertura, argumento principal e CTA.")
     else:
         extra = ("\n\nRITMO: padrão. Sem limite de duração; mantenha o vídeo enxuto, com 1 card a cada 3-5 s.")
-    if est.get("tipo") == "evento":
+    if est.get("doc"):
+        extra += DOC
+    elif est.get("tipo") == "evento":
         extra += ("\n\nTIPO: evento (recap). Ordem cronológica dos takes, o momento é o protagonista; "
                   "cards mais curtos e menos frequentes.")
     return SYSTEM + extra
@@ -204,6 +231,34 @@ def _plano_via_api(chave: str, prompt: str, sheet: str | None, est: dict | None,
     return json.loads(texto), tokens
 
 
+# ------------------------------------------------------------------ acabamento do tipo
+def normalizar(plan: dict, est: dict | None = None, log=lambda m: None) -> dict:
+    """Ajusta o plano ao acabamento do estilo, venha ele do Claude ou das regras locais.
+
+    No documentário só existe cartela: pílula, carimbo e selo viram cartela em vez de
+    serem descartados — o texto que o plano escolheu continua valendo, só muda o desenho.
+    """
+    plan.setdefault("lentos", [])
+    if not (est or {}).get("doc"):
+        return plan
+    trocados = 0
+    novos = []
+    for c in plan.get("cards", []):
+        if c.get("tipo") not in CARD_TYPES_DOC:
+            titulo = c.get("titulo") or c.get("pilula") or (c.get("itens") or [""])[0]
+            sub = c.get("subtitulo") or (c.get("pilula") if c.get("titulo") else "")
+            if not str(titulo).strip():
+                continue
+            c = {**c, "tipo": "cartela", "titulo": titulo, "subtitulo": sub,
+                 "pilula": "", "destaque": "", "itens": [], "palavras_itens": []}
+            trocados += 1
+        novos.append(c)
+    plan["cards"] = novos
+    if trocados:
+        log(f"Documentário: {trocados} card(s) de produto viraram cartela.")
+    return plan
+
+
 # ------------------------------------------------------------------ modo offline
 def _sim(a: str, b: str) -> float:
     norm = lambda s: re.sub(r"[^\w ]", "", s.lower())
@@ -257,11 +312,16 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
         p1, p2 = hit[1].get("primaria", p1), hit[1].get("secundaria", p2)
     cards = []
     kept = [(t, f) for (t, f) in allf if f["id"] in keep]
+    doc = bool((est or {}).get("doc"))
     if kept:
         f0 = kept[0][1]
-        cards.append(_card("titulo", f0, f0["words"][0]["w"], titulo=job_name.upper()))
-    rules = [(r"gr[aá]tis", "carimbo", "GRÁTIS"), (r"compre", "carimbo", None), (r"zero", "selos", None),
-             (r"novo|lançamento", "pilula", "NOVIDADE")]
+        cards.append(_card("cartela" if doc else "titulo", f0, f0["words"][0]["w"],
+                           titulo=job_name.upper()))
+    # No documentário o modo offline fica só na cartela de abertura: carimbo de "GRÁTIS"
+    # e selo de "ZERO AÇÚCAR" não têm o que fazer num vídeo de ação social.
+    rules = [] if doc else [
+        (r"gr[aá]tis", "carimbo", "GRÁTIS"), (r"compre", "carimbo", None), (r"zero", "selos", None),
+        (r"novo|lançamento", "pilula", "NOVIDADE")]
     for t, f in kept[1:]:
         txt = f["texto"].lower()
         for pat, tipo, label in rules:
@@ -291,12 +351,13 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
             nivel = "principal"
         prio.append({"frase": fid, "nivel": nivel})
     return {"produto": job_name, "loja": "", "paleta": {"primaria": p1, "secundaria": p2}, "sequencia": seq,
-            "cards": cards, "prioridades": prio, "correcoes": [], "removidos": removed,
+            "cards": cards, "prioridades": prio, "correcoes": [], "removidos": removed, "lentos": [],
             "observacoes": "Plano gerado por regras locais (modo offline). Revise os cards.",
             "_origem": {"fonte": "offline", "tokens": 0}}
 
 
-def _card(tipo, f, palavra, pilula="", titulo="", itens=None):
+def _card(tipo, f, palavra, pilula="", titulo="", itens=None, subtitulo=""):
     itens = itens or []
     return {"tipo": tipo, "frase": f["id"], "palavra": palavra, "pilula": pilula, "titulo": titulo,
-            "destaque": "", "itens": itens, "palavras_itens": [""] * len(itens), "ate_frase": ""}
+            "subtitulo": subtitulo, "destaque": "", "itens": itens,
+            "palavras_itens": [""] * len(itens), "ate_frase": ""}

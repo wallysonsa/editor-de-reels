@@ -53,6 +53,18 @@ html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hi
   background:linear-gradient(135deg,var(--p),var(--s));box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .gift{display:inline-block}
 
+/* ---- cartela documentário: barra na cor da marca + título discreto no canto ----
+   Sem pílula, sem itálico, sem carimbo: aqui quem conta a história é a imagem. */
+.card.doc{align-items:flex-start;width:auto;gap:0}
+.card.doc .part{display:block}
+.cartela{display:flex;align-items:stretch;gap:20px;text-align:left}
+.cartela .bar{flex:none;width:5px;border-radius:3px;background:var(--p)}
+.cartela .tx{display:flex;flex-direction:column;justify-content:center;gap:9px}
+.ct{font-weight:800;font-size:46px;line-height:1.1;letter-spacing:.05em;color:#fff;
+  text-shadow:0 2px 14px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.45);white-space:pre-line}
+.cs{font-weight:600;font-size:27px;line-height:1.2;letter-spacing:.14em;text-transform:uppercase;
+  color:rgba(255,255,255,.92);text-shadow:0 2px 12px rgba(0,0,0,.5)}
+
 /* ---- halo suave atrás do produto, só em B-roll ---- */
 #halo{position:absolute;inset:0;opacity:0;pointer-events:none;
   background:radial-gradient(38% 22% at 50% 52%,rgba(255,255,255,.20),rgba(255,255,255,0) 72%)}
@@ -116,15 +128,26 @@ function build(data){
       case 'chips': { if(c.pilula)h+=P('pill',esc(c.pilula),c.t0); if(c.titulo)h+=P('title',hl(c.titulo,c.destaque),c.t0); let s='<div class="chips">';
         (c.itens||[]).forEach((x,i)=>{parts.push(it[i]??c.t0+0.25*(i+1));s+=`<div class="part" data-i="${parts.length-1}"><div class="chip">${CHECK}${esc(x)}</div><i class="wbar"></i></div>`;});
         h+=s+'</div>'; break; }
+      case 'cartela': {
+        parts.push(c.t0); const ic=parts.length-1;
+        const sub=c.subtitulo||c.pilula||'';
+        h+=`<div class="part" data-doc="1" data-i="${ic}"><div class="cartela"><i class="bar"></i>`+
+           `<div class="tx"><div class="ct">${esc(c.titulo||c.pilula)}</div>`+
+           (sub?`<div class="cs">${esc(sub)}</div>`:'')+`</div></div></div>`;
+        break; }
       case 'cta': if(c.pilula)h+=P('pill light',esc(c.pilula),c.t0); if(c.titulo)h+=P('title',hl(c.titulo,c.destaque),c.t0+0.12);
         (c.itens||[]).slice(0,1).forEach((x,i)=>{h+=P('pill',GIFT.replace('#111','#fff')+esc(x),it[i]??c.t0+0.3);}); break;
     }
     // cor própria deste card (sobrepõe a paleta do vídeo)
     if(c.cor&&c.cor.primaria){el.style.setProperty('--p',c.cor.primaria);
       el.style.setProperty('--s',c.cor.secundaria||c.cor.primaria);}
+    if(c.area.doc)el.classList.add('doc');
     el.innerHTML=h;root.appendChild(el);
     // posição: faixa superior (y = topo) ou inferior (y = base)
     if(c.area.anchor==='bottom'){el.style.bottom=(1920-c.area.y)+'px';}else{el.style.top=c.area.y+'px';}
+    // cartela: encostada na margem esquerda, não centralizada
+    if(c.area.align==='left'){el.style.left=(c.area.x||92)+'px';el.style.width='auto';
+      el.style.maxWidth=(1080-(c.area.x||92)*2)+'px';}
     // encaixe na largura: reduz a escala se passar de 980 px
     const w=Math.max(...[...el.querySelectorAll('.part')].map(p=>p.firstElementChild.getBoundingClientRect().width), ...[...el.querySelectorAll('.eq,.seals')].map(p=>p.scrollWidth));
     const sc=Math.min(1,980/Math.max(w,1));
@@ -132,13 +155,15 @@ function build(data){
     const sc2=c.area.maxh?Math.min(sc,c.area.maxh/Math.max(hgt,1)):sc;
     const ps=[...el.querySelectorAll('.part')].map((p,k)=>({
       el:p, box:p.firstElementChild, bar:p.querySelector('.wbar'),
-      t:parts[+p.dataset.i], sobe:18+8*k, num:numAlvo(p.querySelector('.eqc b')||p.querySelector('.seal b'))
+      t:parts[+p.dataset.i], sobe:p.hasAttribute('data-doc')?16:18+8*k,
+      doc:p.hasAttribute('data-doc'),
+      num:numAlvo(p.querySelector('.eqc b')||p.querySelector('.seal b'))
     }));
     // wipe entre blocos: no instante em que a primeira peça entra, e só quando o
     // card anterior saiu há menos de 0,5 s (senão a faixa passaria sobre nada)
     const t1a=Math.min(...ps.map(p=>p.t), c.t0);
     const i0=ordenados.indexOf(c), ant=i0>0?ordenados[i0-1]:null;
-    const wipe=!!(ant&&t1a-ant.t1<0.5);
+    const wipe=!!(ant&&t1a-ant.t1<0.5)&&!c.area.doc;
     return {c,el,parts:ps,scale:Math.max(.55,sc2),wipe,tw:t1a};
   });
 }
@@ -161,10 +186,18 @@ function render(t){
     if(k.wipe&&t>=k.tw&&t-k.tw<WIPE) wipeOn=k;
     const out=clamp((t-(c.t1-OUT))/OUT);
     el.style.opacity=1-outCubic(out);
-    el.style.transform=`translateY(${-24*outCubic(out)}px) scale(${k.scale})`;
-    el.style.transformOrigin=c.area.anchor==='bottom'?'50% 100%':'50% 0%';
+    el.style.transform=`translateY(${(c.area.doc?-10:-24)*outCubic(out)}px) scale(${k.scale})`;
+    el.style.transformOrigin=c.area.align==='left'?'0% 0%'
+      :(c.area.anchor==='bottom'?'50% 100%':'50% 0%');
     for(const p of k.parts){
       const x=clamp((t-p.t)/IN);
+      if(p.doc){
+        // documentário: só fade e 16 px de subida. Nada de bounce, máscara ou brilho.
+        p.box.style.clipPath='none';
+        p.el.style.opacity=outCubic(x);
+        p.el.style.transform=`translateY(${(1-outCubic(x))*p.sobe}px)`;
+        continue;
+      }
       // revelação por máscara (wipe) + assentamento de escala
       const m=outCubic(clamp((t-p.t)/WIPE));
       p.box.style.clipPath=m>=1?'none':`inset(-14% ${(1-m)*100}% -14% 0)`;

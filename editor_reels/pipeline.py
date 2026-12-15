@@ -9,7 +9,8 @@ from pathlib import Path
 
 import numpy as np
 
-from . import analysis, audio, captions, config, estilo, media, memory, planner, render, timeline
+from . import (analysis, audio, captions, config, estilo, media, memory, planner, render,
+               timeline, vinheta)
 
 
 def safe_name(s: str) -> str:
@@ -155,8 +156,7 @@ class Job:
                 self.plan = planner.plan_offline(self.name, self.an, self.est)
         else:
             self.plan = planner.plan_offline(self.name, self.an, self.est)
-        for c in self.plan.get("correcoes", []):
-            pass
+        planner.normalizar(self.plan, self.est, self.log)
         memory.add_corrections({c["errado"]: c["certo"] for c in self.plan.get("correcoes", [])})
         media.save_json(self.plan, self.dir / "plano.json")
         return self.plan
@@ -199,6 +199,8 @@ class Job:
     def cut_signature(self) -> str:
         """Identifica o corte (sem os cards): se não mudou, o vídeo base é reaproveitado."""
         data = [{k: it.get(k) for k in ("kind", "take", "intervals", "boxes", "apoios", "cutaways")} for it in self.tl["items"]]
+        # a grade de cor, o fade e a cauda da vinheta também moram no vídeo base
+        data.append({k: self.est.get(k) for k in ("cor", "audio_fade", "vinheta", "loudnorm_estatico")})
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
     def cards_signature(self) -> str:
@@ -209,7 +211,7 @@ class Job:
 
     def captions(self, force: bool = False) -> dict:
         """Legendas do trabalho (criadas da linha do tempo, editáveis na aba Legendas)."""
-        return captions.for_job(self.dir, self.tl, force=force)
+        return captions.for_job(self.dir, self.tl, force=force, est=self.est)
 
     def render(self, out_file: Path | None = None) -> Path:
         work = self.dir / "render"
@@ -220,7 +222,7 @@ class Job:
             self.log("Cortes não mudaram: reaproveitando o vídeo base.")
             base = base_f
         else:
-            base = render.build_base(self.tl, base_f, self.progress)
+            base = render.build_base(self.tl, base_f, self.progress, self.est, self.log)
             sig_f.write_text(sig)
 
         ov_dir, ov_sig_f = work / "ov", work / "ov.sig"
@@ -244,11 +246,19 @@ class Job:
             else:
                 pasta = work / "legenda"          # só o .ass e a fonte: o libass lê a pasta inteira
                 pasta.mkdir(exist_ok=True)
-                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass")
-                self.log(f"Legenda: {len(doc['linhas'])} blocos em Montserrat Bold.")
-        sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log)
+                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass", self.est)
+                tam = captions.spec(self.est)["tam"]
+                self.log(f"Legenda: {len(doc['linhas'])} blocos em Montserrat Bold {tam}px.")
+        sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log, self.est)
+        vin = None
+        if self.est.get("vinheta"):
+            try:
+                vin = vinheta.para_job(self.dir, self.src if self.src.exists() else None,
+                                       self.plan.get("paleta") or {}, self.log)
+            except Exception as e:
+                self.log(f"Não consegui montar a vinheta ({e}); entrego sem ela.")
         out = out_file or (self.dir / f"{safe_name(self.name)} - Reels FINAL.mp4")
-        render.compose(base, ov, out, self.progress, ass=ass, sfx=sfx)
+        render.compose(base, ov, out, self.progress, ass=ass, sfx=sfx, vin=vin)
         self.out = out
         return out
 
@@ -332,11 +342,13 @@ class Job:
         for s in p["sequencia"]:
             L.append(f"- {s['take']}: {', '.join(s['frases'])}" + (f" · apoio {s['apoio']}" if s["apoio"] else ""))
         usos = []
+        lento = lambda x: f" · câmera lenta {x['vel']:.2f}x" if x.get("vel") else ""
         for it in self.tl["items"]:
             for c in it.get("cutaways", []) or []:
-                usos.append(f"- {it['offset'] + c['at']:.1f}s {c['id']} ({c['dur']:.1f}s) sobre {it['take']}")
+                usos.append(f"- {it['offset'] + c['at']:.1f}s {c['id']} ({c['dur']:.1f}s) "
+                            f"sobre {it['take']}{lento(c)}")
             for pc in it.get("apoios", []) or []:
-                usos.append(f"- {pc['id']} ({pc['dur']:.1f}s) na narração {it['take']}")
+                usos.append(f"- {pc['id']} ({pc['dur']:.1f}s) na narração {it['take']}{lento(pc)}")
         L += ["", "## Vídeos de apoio usados"] + (usos or ["- nenhum"])
         L += ["", "## Trechos removidos"] + [f"- {r['frase']}: {r['motivo']}" for r in p.get("removidos", [])]
         L += ["", "## Cards (confira os textos)"]
@@ -350,6 +362,11 @@ class Job:
         if self.sons:
             L += ["", "## Efeitos sonoros"]
             L += [f"- {e['t']:.2f}s {e['tipo']} — {e['motivo']}" for e in self.sons]
+        if self.est.get("vinheta"):
+            vin = self.dir / "render" / "vinheta.mp4"
+            L += ["", "## Vinheta final",
+                  f"- {'logo da marca, ' + f'{vinheta.DUR:.1f}s' if vin.exists() else 'não entrou (sem logo.png)'}"
+                  + (f", dissolve de {vinheta.DISSOLVE:.2f}s" if vin.exists() else "")]
         L += ["", "## Checagem",
               f"- Loudness: {check['lufs']} LUFS",
               f"- Palavras a conferir na retranscrição: {', '.join(check['palavras_faltando']) or 'nenhuma'}",

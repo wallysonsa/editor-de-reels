@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from . import captions, config, media
+from . import captions, config, estilo, media, vinheta
 
 W, H, FPS = config.OUT_W, config.OUT_H, config.FPS
 
@@ -78,8 +78,11 @@ def video_segments(it: dict) -> list[dict]:
             elif c0 > cur_out:
                 c0 = cur_out                    # sobra minuscula: o apoio comeca antes
             pos += c0 - cur_out
+            # com câmera lenta, cada segundo de tela consome "vel" segundos da fonte
             segs.append({"tipo": "apoio", "id": c["id"], "path": c["path"],
-                         "start": c["start"] + (c0 - c["at"]), "out0": c0, "out1": c1})
+                         "start": c["start"] + (c0 - c["at"]) * (c.get("vel") or 1.0),
+                         "out0": c0, "out1": c1,
+                         **({"vel": c["vel"]} if c.get("vel") else {})})
             pos += c1 - c0
             cur_out = c1
         if fim - cur_out > 0.04:
@@ -90,37 +93,47 @@ def video_segments(it: dict) -> list[dict]:
     return segs
 
 
-def _speech_audio(it: dict, idx: int) -> list[str]:
+def _speech_audio(it: dict, idx: int, fade: float = config.AUDIO_FADE) -> list[str]:
     """Audio de um take: so os trechos escolhidos, com fade curto nas pontas."""
     a = []
     for k, (s, e) in enumerate(it["intervals"]):
         d = e - s
         a.append(f"[{idx}:a]atrim={s}:{e},asetpts=PTS-STARTPTS,"
-                 f"afade=t=in:st=0:d={config.AUDIO_FADE},afade=t=out:st={max(0, d - config.AUDIO_FADE):.4f}:d={config.AUDIO_FADE}[a{idx}_{k}]")
+                 f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0, d - fade):.4f}:d={fade}[a{idx}_{k}]")
     return a
 
 
-def _broll_filter(bi: int, path: str, start: float, frames: int, label: str) -> str:
-    """Apoio com push-in suave, recortado no centro e com contagem de frames exata."""
+def _broll_filter(bi: int, path: str, start: float, frames: int, label: str,
+                  vel: float | None = None) -> str:
+    """Apoio com push-in suave, recortado no centro e com contagem de frames exata.
+
+    Com "vel" (ex.: 0.82) a peça entra em câmera lenta: o trecho lido da fonte é
+    mais curto que o tempo que ela ocupa na tela, e o setpts estica os tempos.
+    """
     info = media.probe(Path(path))
     cw, ch, x, y = _center_box(info["width"], info["height"])
     dur = frames / FPS
-    return (f"[{bi}:v]trim={start}:{start + dur + 0.3},setpts=PTS-STARTPTS,"
+    v = vel or 1.0
+    pts = "PTS-STARTPTS" if not vel else f"(PTS-STARTPTS)/{v}"
+    return (f"[{bi}:v]trim={start}:{start + dur * v + 0.3},setpts={pts},"
             f"crop={cw}:{ch}:{x}:{y},scale={W * 2}:{H * 2}:flags=lanczos,"
             f"zoompan=z='1+0.07*on/{frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s={W}x{H}:fps={FPS},"
             f"trim=end_frame={frames},setpts=PTS-STARTPTS,setsar=1[{label}]")
 
 
-def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
+def build_base(tl: dict, out: Path, progress=lambda m, p: None, est: dict | None = None,
+               log=lambda m: None) -> Path:
     """Concatena todos os segmentos (vídeo + áudio) em um único arquivo."""
-    inputs, filters, vlabels, alabels = [], [], [], []
+    est = est or tl.get("estilo") or estilo.resolver([])
+    fade = est.get("audio_fade", config.AUDIO_FADE)
+    inputs, filters, afilters, vlabels, alabels = [], [], [], [], []
     idx = 0
     for it in tl["items"]:
         if it["kind"] == "fala":
             inputs += ["-i", it["path"]]
             si = idx
             idx += 1
-            filters += _speech_audio(it, si)
+            afilters += _speech_audio(it, si, fade)
             alabels += [f"[a{si}_{k}]" for k in range(len(it["intervals"]))]
             for n, sg in enumerate(video_segments(it)):
                 lbl = f"v{si}_{n}"
@@ -132,7 +145,8 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
                         f"trim=end_frame={sg['frames']},setpts=PTS-STARTPTS,setsar=1[{lbl}]")
                 else:
                     inputs += ["-i", sg["path"]]
-                    filters.append(_broll_filter(idx, sg["path"], sg["start"], sg["frames"], lbl))
+                    filters.append(_broll_filter(idx, sg["path"], sg["start"], sg["frames"], lbl,
+                                                 sg.get("vel")))
                     idx += 1
                 vlabels.append(f"[{lbl}]")
         else:
@@ -144,15 +158,16 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
             for k, (s, e) in enumerate(it["intervals"]):
                 d = e - s
                 parts.append(f"[{ai}:a]atrim={s}:{e},asetpts=PTS-STARTPTS,"
-                             f"afade=t=in:st=0:d={config.AUDIO_FADE},afade=t=out:st={max(0, d - config.AUDIO_FADE):.4f}:d={config.AUDIO_FADE}[na{ai}_{k}]")
-            filters += parts
+                             f"afade=t=in:st=0:d={fade},afade=t=out:st={max(0, d - fade):.4f}:d={fade}[na{ai}_{k}]")
+            afilters += parts
             alabels += [f"[na{ai}_{k}]" for k in range(len(it["intervals"]))]
             for j, pc in enumerate(it["apoios"]):
                 inputs += ["-i", pc["path"]]
                 bi = idx
                 idx += 1
                 frames = max(2, int(round(pc["dur"] * FPS)))
-                filters.append(_broll_filter(bi, pc["path"], pc["start"], frames, f"bv{bi}"))
+                filters.append(_broll_filter(bi, pc["path"], pc["start"], frames, f"bv{bi}",
+                                             pc.get("vel")))
                 vlabels.append(f"[bv{bi}]")
     n = len(vlabels)
     if not n or not alabels:
@@ -161,14 +176,51 @@ def build_base(tl: dict, out: Path, progress=lambda m, p: None) -> Path:
         raise RuntimeError("Não há nenhum trecho para montar o vídeo. "
                            "Marque ao menos uma frase na aba Sequência.")
     filters.append("".join(vlabels) + f"concat=n={n}:v=1:a=0[vc]")
-    filters.append("".join(alabels) + f"concat=n={len(alabels)}:v=0:a=1[ac]")
-    filters.append(f"[vc]{config.COLOR_FILTER}[vout]")
-    filters.append(f"[ac]{config.LOUDNORM}[aout]")
+    afilters.append("".join(alabels) + f"concat=n={len(alabels)}:v=0:a=1[ac]")
+    # imagem congelada no fim, para a vinheta entrar por dissolve e não por corte seco
+    cauda = vinheta.DISSOLVE if est.get("vinheta") else 0.0
+    tpad = f",tpad=stop_mode=clone:stop_duration={cauda}" if cauda else ""
+    filters.append(f"[vc]{est.get('cor') or config.COLOR_FILTER}{tpad}[vout]")
+    if est.get("loudnorm_estatico"):
+        # Mede primeiro e aplica ganho fixo: o loudnorm de uma passada tem buffer e
+        # come os últimos segundos — justo onde está a fala de fecho.
+        ganho = _ganho(inputs, afilters, log)
+        corte = (f",afade=t=out:st={max(0.0, tl['total'] - 0.5):.3f}:d=0.5" if cauda else "")
+        pad = f",apad=pad_dur={cauda}" if cauda else ""
+        afilters.append(f"[ac]volume={ganho:.2f}dB,{config.LIMITADOR}{corte}{pad}[aout]")
+    else:
+        afilters.append(f"[ac]{config.LOUDNORM}[aout]")
+    filters += afilters
     progress("Renderizando cortes", 0.72)
     media.run([config.FFMPEG, "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
                "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "medium", "-crf", "16",
                "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", str(out)])
     return out
+
+
+def _ganho(inputs: list[str], afilters: list[str], log=lambda m: None) -> float:
+    """Quantos dB faltam para o áudio do corte chegar ao alvo (-14 LUFS)."""
+    import json as _json
+    import re as _re
+    # a medição entra no próprio filtergraph: o ffmpeg recusa -af num fluxo que já
+    # vem de um filter_complex ("Simple and complex filtering cannot be used together")
+    medir = afilters + ["[ac]loudnorm=print_format=json[am]"]
+    cmd = [config.FFMPEG, "-v", "info", "-nostats", *inputs,
+           "-filter_complex", ";".join(medir), "-map", "[am]", "-f", "null", "-"]
+    r = media.run(cmd, check=False)
+    txt = r.stderr.decode("utf-8", "replace")
+    m = _re.findall(r"\{[^{}]*input_i[^{}]*\}", txt, _re.S)
+    if not m:
+        log("Não consegui medir o volume do corte; mantendo o nível de origem.")
+        return 0.0
+    try:
+        medido = float(_json.loads(m[-1])["input_i"])
+    except Exception:
+        return 0.0
+    ganho = max(-12.0, min(12.0, config.LOUDNORM_ALVO - medido))
+    log(f"Volume medido: {medido:.1f} LUFS · ganho fixo de {ganho:+.1f} dB (alvo "
+        f"{config.LOUDNORM_ALVO:.0f} LUFS, sem loudnorm dinâmico).")
+    return ganho
 
 
 def _center_box(sw: int, sh: int) -> tuple[int, int, int, int]:
@@ -181,9 +233,10 @@ def _center_box(sw: int, sh: int) -> tuple[int, int, int, int]:
 
 
 def compose(base: Path, overlays: list[tuple[float, float, Path]], out: Path,
-            progress=lambda m, p: None, ass: Path | None = None, sfx: Path | None = None) -> Path:
+            progress=lambda m, p: None, ass: Path | None = None, sfx: Path | None = None,
+            vin: Path | None = None) -> Path:
     """Junta o vídeo base + motion graphics + legenda queimada + efeitos sonoros."""
-    if not overlays and not ass and not sfx:
+    if not overlays and not ass and not sfx and not vin:
         shutil.copy(base, out)
         return out
     inputs, filt, last = ["-i", str(base)], [], "[0:v]"
@@ -201,6 +254,21 @@ def compose(base: Path, overlays: list[tuple[float, float, Path]], out: Path,
     if last == "[0:v]":
         filt.append("[0:v]null[v]")
         last = "[v]"
+    # vinheta da logo: dissolve a partir da imagem congelada no fim do corte
+    fim = None
+    if vin:
+        d_base = media.probe(base)["duration"]
+        d_vin = media.probe(vin)["duration"]
+        inputs += ["-i", str(vin)]
+        vi = _n_inputs(inputs) - 1
+        off = max(0.0, d_base - vinheta.DISSOLVE)
+        # o xfade exige a mesma base de tempo nos dois lados (o mp4 vem com 1/15360)
+        filt.append(f"[{vi}:v]fps={FPS},scale={W}:{H},setsar=1,settb=AVTB,setpts=PTS-STARTPTS[vin]")
+        filt.append(f"{last}settb=AVTB,setpts=PTS-STARTPTS[vmain]")
+        filt.append(f"[vmain][vin]xfade=transition=fade:duration={vinheta.DISSOLVE}:"
+                    f"offset={off:.4f}[vfin]")
+        last = "[vfin]"
+        fim = off + d_vin
     # áudio: voz + efeitos. Os efeitos abaixam sozinhos quando a voz entra (sidechain)
     # e o loudnorm final volta a cravar os -14 LUFS depois da mistura.
     amap = "0:a"
@@ -214,10 +282,19 @@ def compose(base: Path, overlays: list[tuple[float, float, Path]], out: Path,
         filt.append("[voz][efx]amix=inputs=2:normalize=0:duration=first:dropout_transition=0[mix]")
         filt.append(f"[mix]{config.LOUDNORM}[aout]")
         amap = "[aout]"
+    if fim:
+        # o áudio acaba antes da vinheta: estica com silêncio até o fim do vídeo
+        src = amap if amap.startswith("[") else f"[{amap}]"
+        if src == "[0:a]":
+            filt.append(f"[0:a]apad[afin]")
+        else:
+            filt.append(f"{src}apad[afin]")
+        amap = "[afin]"
     progress("Aplicando motion graphics, legenda e efeitos", 0.86)
     media.run([config.FFMPEG, "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filt),
                "-map", last, "-map", amap, "-c:v", "libx264", "-preset", "medium", "-crf", "18",
                "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k",
+               *(["-t", f"{fim:.4f}"] if fim else []),
                "-movflags", "+faststart", str(out)], cwd=cwd)
     return out
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import config, estilo
+from . import captions, config, estilo
 
 FR = 1.0 / config.FPS
 
@@ -26,12 +26,12 @@ def intervals_for(words_by_phrase: list[list[dict]], dur: float, est: dict | Non
     for ws in words_by_phrase:
         if not ws:
             continue
-        s = max(0.0, ws[0]["as"] - config.PRE_ROLL)
+        s = max(0.0, ws[0]["as"] - est["pre_roll"])
         for a, b in zip(ws, ws[1:]):
             if b["as"] - a["ae"] >= est["gap_cut"]:
                 iv.append([s, a["ae"] + est["gap_keep_after"]])
                 s = b["as"] - est["gap_keep_before"]
-        iv.append([s, min(dur, ws[-1]["ae"] + config.POST_ROLL)])
+        iv.append([s, min(dur, ws[-1]["ae"] + est["post_roll"])])
     # junta sobreposições e encaixa na grade de frames
     out = []
     for s, e in sorted(iv):
@@ -68,6 +68,8 @@ def head_top_px(src_h: int, box, face) -> float | None:
 def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
           excluir: set | None = None) -> dict:
     est = est or estilo.resolver(plan.get("_estilo", {}).get("selecao"))
+    # apoios que o plano marcou como momento emotivo: entram em câmera lenta
+    lentos = {x.strip() for x in (plan.get("lentos") or []) if x and x.strip()} if est.get("lento") else set()
     takes = {t["id"]: t for t in an["takes"]}
     apoios = {a["id"]: a for a in an["apoios"]}
     items, out_words, notes = [], [], []
@@ -122,12 +124,14 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
                                if a not in want and a not in used_apoios]
                 if not pool:
                     pool = sorted(apoios, key=lambda k: -apoios[k]["dur"])
-                item["cutaways"] = cutaway_pieces(apoios, pool, dur, est, used_apoios, notes, t["id"])
+                item["cutaways"] = cutaway_pieces(apoios, pool, dur, est, used_apoios, notes, t["id"],
+                                                  lentos)
         else:
             want = [x.strip() for x in seq.get("apoio", "").split(",") if x.strip() in apoios]
             pool = want + [a for a in sorted(apoios, key=lambda k: -apoios[k]["dur"]) if a not in want and a not in used_apoios] \
                 + [a for a in apoios if a not in want]
-            item["apoios"] = broll_pieces(apoios, pool, want, dur, est, used_apoios, notes, t["id"])
+            item["apoios"] = broll_pieces(apoios, pool, want, dur, est, used_apoios, notes, t["id"],
+                                          lentos)
         # mapeia palavras para o tempo de saída
         acc = 0.0
         for s, e in iv:
@@ -148,47 +152,53 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
             seen.add(k)
             uniq.append(w)
     tl = {"items": items, "words": uniq, "total": round(offset, 4), "notes": notes,
-          "estilo": {k: est[k] for k in ("id", "nome", "tipo", "selecao", "card_in", "card_out", "dur_max")},
-          "cortados": sorted(excluir or [])}
-    tl["cards"] = place_cards(plan, tl)
+          "estilo": dict(est), "cortados": sorted(excluir or [])}
+    tl["cards"] = place_cards(plan, tl, est)
     return tl
 
 
 def cutaway_pieces(apoios: dict, pool: list[str], dur: float, est: dict,
-                   used: list[str], notes: list[str], take_id: str) -> list[dict]:
+                   used: list[str], notes: list[str], take_id: str,
+                   lentos: set | None = None) -> list[dict]:
     """Entradas de B-roll por cima de um take em camera.
 
     Devolve [{id, path, start, dur, at}], com "at" em segundos contados do
     inicio do proprio take ja cortado. O audio da fala nao e tocado.
     """
-    lo, hi = config.BROLL_CUT_DUR
-    livre_fim = config.BROLL_CUT_FIM
-    if not pool or dur < max(config.BROLL_CUT_MIN_TAKE, config.BROLL_CUT_INICIO + lo + livre_fim):
+    lo, hi = est["broll_cut_dur"]
+    livre_fim = est["broll_cut_fim"]
+    if not pool or dur < max(est["broll_cut_min_take"], est["broll_cut_inicio"] + lo + livre_fim):
         return []
     cada = sum(est["broll_cada"]) / 2.0
     out: list[dict] = []
-    t = config.BROLL_CUT_INICIO
+    t = est["broll_cut_inicio"]
     i, tentativas = 0, 0
     while t + lo <= dur - livre_fim and tentativas < len(pool) * 3:
         aid = pool[i % len(pool)]
         i += 1
         tentativas += 1
         a = apoios[aid]
-        d = min(hi, a["dur"] - 0.1, dur - livre_fim - t)
+        vel = est["lento"] if (lentos and aid in lentos) else None
+        # em câmera lenta a peça consome menos fonte do que ocupa na tela
+        folga = (vel or 1.0)
+        d = min(hi, (a["dur"] - 0.1) / folga, dur - livre_fim - t)
         if d < lo:
             continue
         tentativas = 0
-        st = round(0.3 if a["dur"] > d + 0.8 else 0.0, 4)
-        out.append({"id": aid, "path": a["path"], "start": st, "dur": round(d, 4), "at": round(t, 4)})
+        st = round(0.3 if a["dur"] > d * folga + 0.8 else 0.0, 4)
+        out.append({"id": aid, "path": a["path"], "start": st, "dur": round(d, 4), "at": round(t, 4),
+                    **({"vel": vel} if vel else {})})
         if aid not in used:
             used.append(aid)
-        notes.append(f"Take {take_id}: apoio {aid} cobre {t:.1f}s-{t + d:.1f}s (a voz continua).")
+        notes.append(f"Take {take_id}: apoio {aid} cobre {t:.1f}s-{t + d:.1f}s (a voz continua)"
+                     + (f", em câmera lenta {vel:.2f}x." if vel else "."))
         t += d + cada
     return out
 
 
 def broll_pieces(apoios: dict, pool: list[str], want: list[str], dur: float, est: dict,
-                 used: list[str], notes: list[str], take_id: str) -> list[dict]:
+                 used: list[str], notes: list[str], take_id: str,
+                 lentos: set | None = None) -> list[dict]:
     """Corta o B-roll na cadência do estilo (um apoio a cada N segundos de narração)."""
     lo, hi = est["broll_cada"]
     pieces, have, i, sem_progresso = [], 0.0, 0, 0
@@ -196,15 +206,18 @@ def broll_pieces(apoios: dict, pool: list[str], want: list[str], dur: float, est
         aid = pool[i % len(pool)]
         i += 1
         a = apoios[aid]
+        vel = est["lento"] if (lentos and aid in lentos) else None
+        folga = (vel or 1.0)
         resta = dur - have
         alvo = resta if resta <= hi else max(lo, min(hi, resta - lo))
-        st = 0.4 if a["dur"] > alvo + 0.6 else 0.0
-        take_d = min(a["dur"] - st - 0.05, alvo, resta)
+        st = 0.4 if a["dur"] > alvo * folga + 0.6 else 0.0
+        take_d = min((a["dur"] - st - 0.05) / folga, alvo, resta)
         if take_d < min(0.8, resta):
             sem_progresso += 1
             continue
         sem_progresso = 0
-        pieces.append({"id": aid, "path": a["path"], "start": st, "dur": round(take_d, 4)})
+        pieces.append({"id": aid, "path": a["path"], "start": st, "dur": round(take_d, 4),
+                       **({"vel": vel} if vel else {})})
         if aid not in used:
             used.append(aid)
         have += take_d
@@ -296,14 +309,23 @@ def _find_word(words, frase_ids, palavra, after=0.0):
     return None
 
 
-def faixa_legenda() -> float:
+def faixa_legenda(est: dict | None = None) -> float:
     """Altura ocupada pela legenda no rodapé (0 quando a legenda está desligada)."""
     if not config.LEGENDA_LIGADA:
         return 0.0
-    return config.LEGENDA_MARGEM_Y + config.LEGENDA_MAX_LINHAS * config.LEGENDA_TAM * 1.25 + 40
+    leg = captions.spec(est)
+    return leg["margem_y"] + leg["max_linhas"] * leg["tam"] * 1.25 + 40
 
 
-def area_at(tl: dict, t: float) -> dict:
+def area_at(tl: dict, t: float, est: dict | None = None) -> dict:
+    est = est or tl.get("estilo") or {}
+    cart = est.get("cartela")
+    if cart:
+        # Documentário: a cartela fica sempre no mesmo canto, acima da linha dos olhos.
+        # Não acompanha o rosto nem desce para o rodapé — é uma legenda de contexto,
+        # não um card de destaque.
+        return {"anchor": "top", "y": cart["y"], "x": cart["x"], "align": "left",
+                "maxh": 520, "doc": True}
     for it in tl["items"]:
         if it["offset"] - 0.001 <= t < it["offset"] + it["dur"]:
             if it["kind"] == "fala":
@@ -321,13 +343,14 @@ def area_at(tl: dict, t: float) -> dict:
                 if ht is None or ht - 150 >= 230:
                     return {"anchor": "top", "y": 130, "maxh": (ht - 160) if ht else 700}
                 # com legenda, o card de rodapé sobe para não encostar nela
-                base = config.OUT_H - faixa_legenda() if faixa_legenda() else 1660
+                base = config.OUT_H - faixa_legenda(est) if faixa_legenda(est) else 1660
                 return {"anchor": "bottom", "y": round(min(1660, base)), "maxh": 560}
             return {"anchor": "top", "y": 220, "maxh": 720, "broll": True}
     return {"anchor": "top", "y": 220, "maxh": 700}
 
 
-def place_cards(plan: dict, tl: dict) -> list[dict]:
+def place_cards(plan: dict, tl: dict, est: dict | None = None) -> list[dict]:
+    est = est or tl.get("estilo") or {}
     words = tl["words"]
     order = []  # frases na ordem de saída
     for w in words:
@@ -357,9 +380,40 @@ def place_cards(plan: dict, tl: dict) -> list[dict]:
         t1 = max(t1, t0 + 1.6, (max(itens_t) + 1.2) if itens_t else 0)
         cards.append({**c, "t0": round(t0, 3), "t1": round(min(t1, tl["total"]), 3), "itens_t": itens_t})
     cards.sort(key=lambda c: c["t0"])
+    cards = _rarear(cards, tl, est)
     for a, b in zip(cards, cards[1:]):
         if a["t1"] > b["t0"] - 0.02:
             a["t1"] = round(max(a["t0"] + 0.5, b["t0"] - 0.02), 3)
     for c in cards:
-        c["area"] = area_at(tl, c["t0"] + 0.05)
+        c["area"] = area_at(tl, c["t0"] + 0.05, est)
     return cards
+
+
+def _rarear(cards: list[dict], tl: dict, est: dict) -> list[dict]:
+    """No documentário, poucas cartelas e bem espaçadas (no máximo 5 em 100 s).
+
+    O que passa do limite sai pelo fim: a abertura e a chamada final são as que
+    importam, e cartela demais transforma o documentário em vídeo de produto.
+    """
+    cart = (est or {}).get("cartela")
+    if not cart or not cards:
+        return cards
+    limite = max(2, int(round(tl["total"] / 100.0 * cart["por_100s"])))
+    nome = lambda c: c.get("titulo") or c.get("subtitulo") or c.get("pilula") or c["tipo"]
+    # a abertura e o fecho são as duas que não podem faltar; o meio disputa o que sobra
+    fixas = [cards[0]]
+    if len(cards) > 1 and cards[-1]["t0"] - cards[0]["t0"] >= cart["min_gap"] / 2:
+        fixas.append(cards[-1])
+    mantidos = list(fixas)
+    for c in cards:
+        if c in fixas or len(mantidos) >= limite:
+            continue
+        if all(abs(c["t0"] - m["t0"]) >= cart["min_gap"] for m in mantidos):
+            mantidos.append(c)
+    mantidos.sort(key=lambda c: c["t0"])
+    for c in cards:
+        if c not in mantidos:
+            tl["notes"].append(
+                f"Cartela '{nome(c)}' ({c['t0']:.1f}s) saiu: o documentário leva no máximo "
+                f"{cart['por_100s']} cartelas a cada 100 s, uma a cada {cart['min_gap']:.0f}s.")
+    return mantidos

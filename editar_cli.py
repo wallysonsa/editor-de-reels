@@ -226,11 +226,24 @@ def autoteste() -> int:
             pg.evaluate("t => render(t)", 0.5)
             saida = tmp / "card.png"
             pg.screenshot(path=str(saida), omit_background=True)
+            # a cartela do documentário é desenhada por outro caminho: testa também
+            cart = {"tipo": "cartela", "pilula": "", "titulo": "Autoteste", "subtitulo": "CARTELA",
+                    "destaque": "", "itens": [], "itens_t": [], "t0": 0.0, "t1": 1.0,
+                    "area": {"anchor": "top", "y": 200, "x": 92, "align": "left",
+                             "maxh": 520, "doc": True}}
+            pg.evaluate("d => build(d)", {"cards": [cart],
+                                          "paleta": {"primaria": "#12776C",
+                                                     "secundaria": "#073F3A"},
+                                          "estilo": {"card_in": 0.52, "card_out": 0.38}})
+            pg.evaluate("t => render(t)", 0.6)
+            saida2 = tmp / "cartela.png"
+            pg.screenshot(path=str(saida2), omit_background=True)
             br.close()
         kb = saida.stat().st_size / 1024
-        if kb < 1:
+        kb2 = saida2.stat().st_size / 1024
+        if kb < 1 or kb2 < 1:
             raise RuntimeError("o print do card saiu vazio")
-        return f"motion graphic renderizado ({kb:.0f} KB)"
+        return f"motion graphics renderizados: card {kb:.0f} KB, cartela {kb2:.0f} KB"
 
     def t_fonte():
         if not config.LEGENDA_TTF.exists():
