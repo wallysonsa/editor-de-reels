@@ -38,7 +38,7 @@ só `config` e seus pares diretos.
 | `planner.py` | **o único ponto que fala com o Claude**: prompt, chamada, validação e `plan_offline` |
 | `timeline.py` | o plano vira linha do tempo: cortes, zoom, B-roll, câmera lenta |
 | `captions.py` | quebra da legenda em blocos sincronizados |
-| `render.py` | monta e executa o grafo do ffmpeg |
+| `render.py` | monta e executa os grafos do ffmpeg: vídeo **em lotes**, áudio numa passada |
 | `vinheta.py` | fecho com a logo (depende de `logo.png` do usuário) |
 | `estilo.py` | resolve/guarda a escolha dos botões |
 | `pipeline.py` | orquestra as etapas de um trabalho (`Job`) |
@@ -99,6 +99,13 @@ subirem versão, com o número entre parênteses:
 
 - Mensagem de erro diz **a causa e o que fazer**, nunca estoura crua do ffmpeg/OpenCV.
   Vários commits do histórico são exatamente isso; não regrida.
+- **O render não volta a ser um grafo único do ffmpeg.** Um decodificador por take vivo
+  ao mesmo tempo mediu 10,5 GB de pico com 24 takes 4K, e em máquina de 8 ou 16 GB isso
+  vira swap: é o antigo "trava e não conclui". `config.RENDER_LOTE` tem a tabela medida.
+- **Etapa não crava a própria fatia do progresso**: ela reporta 0 a 1 e quem chama
+  decide onde cai, com `media.faixa`. Era por isso que a barra andava para trás.
+- Chamada longa do ffmpeg usa `media.run_prog`, que lê o `-progress` e vai dizendo onde
+  está. Sem isso a barra fica muda por minutos e a previsão de término congela.
 - Arquivo que o inventário deixou de fora é **listado**, não ignorado em silêncio.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.

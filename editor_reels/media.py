@@ -1,6 +1,7 @@
 """Leitura de mídia: ffprobe, extração de áudio, frames, inventário da pasta."""
 from __future__ import annotations
 
+import functools
 import json
 import re
 import subprocess
@@ -29,7 +30,67 @@ def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
     return r
 
 
+def faixa(progress, a: float, b: float):
+    """Um progresso que ocupa só o pedaço [a, b] do progresso de fora.
+
+    Cada etapa diz quanto fez de 0 a 1 e não sabe onde cai no total: quem chama é que
+    decide a fatia. Antes cada etapa trazia a fatia cravada dentro de si, e como a
+    ordem de execução não batia com a ordem dos números, a barra andava para trás — o
+    render subia a 92%, voltava a 45% nos motion graphics e subia de novo. Daí a
+    previsão de término nunca se cumprir.
+    """
+    return lambda m, f: progress(m, a + (b - a) * max(0.0, min(1.0, f)))
+
+
+def run_prog(cmd: list[str], frames: int, progress=lambda f: None, **kw) -> None:
+    """Roda o ffmpeg contando os frames que ele já escreveu.
+
+    O ffmpeg só diz onde está se pedirem: com "-progress pipe:1" ele escreve
+    "frame=N" na saída padrão a cada segundo. Sem isso, as duas chamadas longas do
+    render ficavam mudas por minutos — a barra parava em 72% e a previsão de término
+    congelava com o último número que tinha, que é o que parecia um travamento.
+
+    "frames" é quantos frames o comando deve escrever; "progress" recebe a fração
+    feita (0 a 1). O stderr vai para arquivo porque ler dois canos ao mesmo tempo
+    trava o processo quando um enche.
+    """
+    import tempfile
+    kw.setdefault("creationflags", NO_WINDOW)
+    cmd = [cmd[0], "-progress", "pipe:1", "-nostats", *cmd[1:]]
+    with tempfile.TemporaryFile() as err:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, **kw)
+        for linha in p.stdout:
+            linha = linha.decode("utf-8", "replace").strip()
+            if linha.startswith("frame=") and frames > 0:
+                try:
+                    progress(min(1.0, int(linha.split("=", 1)[1]) / frames))
+                except ValueError:
+                    pass
+        p.wait()
+        if p.returncode != 0:
+            err.seek(0)
+            msg = err.read().decode("utf-8", "replace")
+            raise RuntimeError(f"Falhou: {' '.join(map(str, cmd[:6]))}...\n{msg[-1500:]}")
+
+
 def probe(path: Path) -> dict:
+    """Dados do arquivo. O resultado fica em cache: o render perguntava o mesmo
+    arquivo uma vez por peça de B-roll, e cada pergunta é um processo novo."""
+    p = Path(path)
+    try:
+        st = p.stat()
+        # cópia: quem chamar não mexe no que ficou guardado para a próxima pergunta
+        return dict(_probe_cache(str(p), st.st_mtime_ns, st.st_size))
+    except OSError:
+        return _probe(p)
+
+
+@functools.lru_cache(maxsize=512)
+def _probe_cache(path: str, mtime: int, size: int) -> dict:
+    return _probe(Path(path))
+
+
+def _probe(path: Path) -> dict:
     r = run([config.FFPROBE, "-v", "error", "-print_format", "json", "-show_format", "-show_streams", str(path)])
     d = json.loads(r.stdout)
     v = next((s for s in d["streams"] if s["codec_type"] == "video"), None)

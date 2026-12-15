@@ -143,13 +143,16 @@ class Job:
         if mudo:
             self.log("Estilo Sem áudio: pulando a transcrição — nada do que foi dito entra "
                      "no vídeo, então não há o que transcrever.")
-        self.an = analysis.analyze(self.dir, self.clips, self.name, self.progress, mudo=mudo)
+        self.an = analysis.analyze(self.dir, self.clips, self.name,
+                                   media.faixa(self.progress, 0.05, 0.80), mudo=mudo)
         self.clips_info = {c.path: {"width": c.width, "height": c.height, "fps": c.fps,
                                     "audio": bool(c.extra.get("has_audio"))} for c in self.clips}
         return self.an
 
     def make_plan(self, use_claude: bool = True) -> dict:
-        self.progress("Montando o plano criativo", 0.4)
+        # 0,80 porque a análise acabou de chegar ali. Estava em 0,4, atrás de onde a
+        # análise tinha parado, e a barra voltava no meio da mesma ação.
+        self.progress("Montando o plano criativo", 0.80)
         if self.est.get("mudo"):
             # Estilo Sem áudio: o corte é sempre um compilado. O Claude só decide a
             # ordem dos clipes (olhando as miniaturas) e o texto da cartela.
@@ -313,7 +316,8 @@ class Job:
             self.log("Cortes não mudaram: reaproveitando o vídeo base.")
             base = base_f
         else:
-            base = render.build_base(self.tl, base_f, self.progress, self.est, self.log)
+            base = render.build_base(self.tl, base_f, media.faixa(self.progress, 0.05, 0.55),
+                                     self.est, self.log)
             sig_f.write_text(sig)
 
         ov_dir, ov_sig_f = work / "ov", work / "ov.sig"
@@ -324,7 +328,7 @@ class Job:
             ov = [(a, b, Path(d)) for a, b, d in media.load_json(janelas)]
         else:
             ov = render.render_overlay(self.tl["cards"], self.plan["paleta"], self.tl["total"], ov_dir,
-                                       self.progress, self.est)
+                                       media.faixa(self.progress, 0.55, 0.70), self.est)
             if ov:
                 media.save_json([[a, b, str(d)] for a, b, d in ov], janelas)
                 ov_sig_f.write_text(csig)
@@ -349,15 +353,19 @@ class Job:
             except Exception as e:
                 self.log(f"Não consegui montar a vinheta ({e}); entrego sem ela.")
         out = out_file or (self.dir / f"{safe_name(self.name)} - Reels FINAL.mp4")
-        render.compose(base, ov, out, self.progress, ass=ass, sfx=sfx, vin=vin)
+        render.compose(base, ov, out, media.faixa(self.progress, 0.70, 0.88),
+                       ass=ass, sfx=sfx, vin=vin)
         self.out = out
         return out
 
     # ---------------------------------------------------------------- checagem
     def verify(self) -> dict:
         out = self.out
+        self.progress("Conferindo o vídeo", 0.88)
         info = media.probe(out)
         wav = media.extract_audio(str(out), self.dir / "render" / "final.wav")
+        if self.tl["words"]:
+            self.progress("Conferindo o vídeo · retranscrevendo a fala", 0.90)
         # Num compilado sem fala não há palavra para conferir: rodar o Whisper no vídeo
         # inteiro custaria minutos para devolver uma lista vazia.
         words = analysis.transcribe(wav, model=config.WHISPER_MODEL_CHECK) if self.tl["words"] else []
@@ -372,6 +380,7 @@ class Job:
                         and abs(w["s"] - c["t0"]) < 1.2), None)
             if hit:
                 sync.append(round(hit["s"] - c["t0"], 3))
+        self.progress("Conferindo o vídeo · montando a folha de contato", 0.97)
         sheet = self._sheet()
         res = {"duracao": round(info["duration"], 2), "resolucao": f"{info['width']}x{info['height']}",
                "fps": round(info["fps"], 2),

@@ -341,3 +341,26 @@ PALETAS = [
     ("Roxo",      "#8B45F7", "#5A1FB0"),
     ("Preto",     "#2A2A2A", "#0E0E0E"),
 ]
+
+# ------------------------------------------------------------------ render
+# O vídeo base era montado num grafo só do ffmpeg, com um decodificador por take vivo
+# ao mesmo tempo. Medido com 24 takes 4K (o tamanho de um evento de 100 s): pico de
+# 10,5 GB de RAM. Num computador de 8 ou 16 GB isso vai para a swap e o render parece
+# ter travado — era a causa de "não conclui". Montando em lotes, o pico fica do
+# tamanho do lote: os mesmos 24 takes em lotes de 6 deram 1,2 GB e ainda terminaram
+# 1,5x mais rápido. A contagem de frames sai idêntica à do grafo único.
+# Medido com 8 takes 4K + 4 apoios, variando o tamanho do lote (tempo · pico):
+#   lote 2: 69 s · 1,6 GB    lote 4: 61 s · 2,9 GB
+#   lote 3: 63 s · 1,8 GB    lote 6: 62 s · 3,6 GB
+# O 3 é o ponto: quase o tempo do 4 com 40% menos memória. Abaixo dele fica mais
+# lento (mais passadas de encode) sem economizar quase nada, porque o piso é um
+# decodificador 4K mais o x264.
+RENDER_LOTE = 3            # peças de vídeo por chamada do ffmpeg
+RENDER_LOTE_XFADE = 4      # os clipes do estilo mudo já são 1080p: 0,7 GB com 4
+# O base.mp4 é intermediário: o compose o reencoda logo depois. Gastar "medium" nele
+# é jogar metade do tempo fora — medido em 30 s por minuto de vídeo de 1080x1920,
+# contra 15 s no "veryfast". O crf é o mesmo de antes de propósito: assim o arquivo
+# não fica maior que o de hoje (medido: 72 MB no veryfast contra 80 MB no medium, no
+# mesmo crf), e a perda de geração até o encode final continua invisível.
+PRESET_BASE, CRF_BASE = "veryfast", 16
+PRESET_FINAL, CRF_FINAL = "medium", 18

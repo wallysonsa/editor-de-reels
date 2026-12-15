@@ -162,6 +162,8 @@ class App(tk.Tk):
         self.takes_fora: dict[str, list[str]] = {}   # take tirado -> frases que estavam ligadas
         self.step = 0
         self.t_start = None
+        self.eta_hist: list[tuple[float, float]] = []   # (instante, fração) do progresso
+        self.eta_prev: float | None = None
         self.ocupado = False
         self.acao = "pasta"
         self.jobs = []
@@ -981,13 +983,39 @@ class App(tk.Tk):
                     self.pb["value"] = max(0, min(100, p * 100))
                     self.lbl_st.config(text=m)
                     if self.t_start and 0.02 < p < 0.99:
-                        el = time.time() - self.t_start
-                        self.lbl_eta.config(text=f"{human(el)} · faltam ~{human(el / p - el)}")
+                        self.lbl_eta.config(text=self._eta(p))
                 elif kind == "done":
                     val()
         except queue.Empty:
             pass
         self.after(80, self._pump)
+
+    def _eta(self, p: float) -> str:
+        """Quanto falta, pelo ritmo recente — não pela média desde o começo.
+
+        A conta antiga era "tempo decorrido / fração feita": ela supõe que todo ponto
+        de progresso custa o mesmo, e aqui não custa — transcrever, planejar e
+        renderizar têm ritmos muito diferentes. Por isso a previsão dava números que
+        não se cumpriam. Esta olha só a janela recente, então ela se corrige quando a
+        etapa muda de ritmo.
+        """
+        agora = time.time()
+        el = agora - self.t_start
+        self.eta_hist.append((agora, p))
+        # janela de 30 s: o bastante para o ritmo não oscilar a cada frame, e curto o
+        # bastante para perceber quando a etapa muda de ritmo
+        while len(self.eta_hist) > 2 and agora - self.eta_hist[1][0] > 30:
+            self.eta_hist.pop(0)
+        t0, p0 = self.eta_hist[0]
+        dt, dp = agora - t0, p - p0
+        if dt <= 0 or dp <= 0:
+            # sem avanço na janela: dizer que está calculando é mais honesto que
+            # deixar na tela o último número, que é o que parecia um travamento
+            return f"{human(el)} · calculando…"
+        falta = (1.0 - p) * dt / dp
+        # suaviza, para o número não pular a cada atualização
+        self.eta_prev = falta if self.eta_prev is None else self.eta_prev * 0.7 + falta * 0.3
+        return f"{human(el)} · faltam ~{human(self.eta_prev)}"
 
     def _bg(self, fn):
         def run():
@@ -998,6 +1026,7 @@ class App(tk.Tk):
                 self.q.put(("done", lambda e=e: messagebox.showerror("Erro", str(e))))
                 self.q.put(("done", lambda: self._busy(False)))
         self.t_start = time.time()
+        self.eta_hist, self.eta_prev = [], None
         threading.Thread(target=run, daemon=True).start()
 
     def _busy(self, on: bool, after_render=False):
@@ -1015,6 +1044,7 @@ class App(tk.Tk):
             self.btn_play.config(state="normal")
         if not on:
             self.lbl_eta.config(text="")
+            self.eta_hist, self.eta_prev = [], None
         self._nav_estado()
 
     # ------------------------------------------------------------------ ações
