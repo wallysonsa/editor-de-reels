@@ -1211,10 +1211,20 @@ class App(tk.Tk):
             self.q.put(("done", lambda: self.lbl_job.config(text=job.name)))
             self.q.put(("done", lambda: self._estilo_set(job.est.get("selecao", ["produto"]))))
             self.q.put(("done", self._fill))
-            self.q.put(("done", lambda: self._set_step(2)))
+            # Com o vídeo em disco e a checagem lida, o trabalho volta como pronto (passo 4)
+            # e o painel mostra duração e som. Sem isso ele reabria no passo 2, parecendo
+            # inacabado -- justamente o que confunde quem acabou de ver a janela travar.
+            pronto = getattr(job, "check", None)
+            if pronto:
+                self.q.put(("done", lambda c=pronto: self._fill_info(c)))
+                self.q.put(("done", lambda: self._set_step(4)))
+                self.q.put(("done", lambda: self._set_acao("ver")))
+            else:
+                self.q.put(("done", lambda: self._set_step(2)))
             self.q.put(("done", lambda: self._busy(False, after_render=bool(getattr(job, "out", None)))))
             self.q.put(("done", self._nav_estado))
-            self.log(f"Trabalho reaberto: {job.name}. Ajuste e renderize de novo.")
+            self.log(f"Trabalho reaberto: {job.name}." + (f" Vídeo pronto: {job.out.name}."
+                     if pronto else " Ajuste e renderize de novo."))
         self._busy(True)
         self._bg(work)
 

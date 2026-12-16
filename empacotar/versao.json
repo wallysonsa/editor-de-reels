@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.21",
+  "codigo": "1.0.22",
   "runtime_minimo": "1.0.0",
-  "notas": "O programa não congela mais no fim de um vídeo Sem áudio. O trabalho terminava, o arquivo ficava pronto em disco, e a janela parava de responder no último passo: ela tentava pintar o nível de áudio de um vídeo que não tem áudio, o erro derrubava o laço que atualiza a tela, e nada mais se mexia. Agora a janela mostra 'sem trilha' e nenhum erro de tela pode travá-la de novo. O estilo também passou a cortar seco, sem dissolve, com clipes de 2 a 3,2 s — como no vídeo de referência."
+  "notas": "Um trabalho já renderizado volta como pronto. Ao reabrir em Trabalhos recentes, o programa lê a checagem que ficou gravada e mostra o vídeo no passo final, com duração e som no painel, em vez de voltar na revisão parecendo inacabado — o arquivo sempre esteve lá, mas a janela não dizia isso. Se o vídeo for mais novo que a checagem, ele volta na revisão como antes."
 }

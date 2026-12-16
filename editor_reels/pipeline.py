@@ -70,6 +70,7 @@ class Job:
         self.est: dict = estilo.load(self.dir) or estilo.padrao()
         self.cortes_tempo: list[dict] = []
         self.sons: list[dict] = []
+        self.check: dict | None = None    # a checagem do vídeo pronto, se já houver
 
     # ---------------------------------------------------------------- etapas
     @classmethod
@@ -135,6 +136,15 @@ class Job:
         v = sorted(self.dir.glob("*FINAL.mp4"))
         if v:
             self.out = v[0]
+            # A checagem foi gravada quando o vídeo ficou pronto, mas ninguém a lia de
+            # volta: o trabalho reaberto parecia inacabado, sem duração nem nível de som,
+            # mesmo com o arquivo ali. Só vale se o vídeo é mais novo que ela.
+            c = self.dir / "checagem.json"
+            try:
+                if c.exists() and c.stat().st_mtime >= self.out.stat().st_mtime - 2:
+                    self.check = media.load_json(c)
+            except OSError:
+                pass
         return True
 
     def analyze(self):
@@ -387,6 +397,7 @@ class Job:
                "lufs": None if lufs != lufs else round(lufs, 1), "palavras_faltando": missing[:10],
                "sincronia_max": max((abs(x) for x in sync), default=None), "contact_sheet": str(sheet)}
         media.save_json(res, self.dir / "checagem.json")
+        self.check = res
         return res
 
     NUM = {"0": "zero", "1": "um", "2": "dois", "3": "tres", "4": "quatro", "5": "cinco", "6": "seis",
