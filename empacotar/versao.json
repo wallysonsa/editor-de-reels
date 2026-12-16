@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.19",
+  "codigo": "1.0.20",
   "runtime_minimo": "1.0.0",
-  "notas": "O estilo Sem áudio não monta mais cartela nem motion graphics. Ele existe para entregar o corte e nada mais: sem transcrição, sem trilha, sem legenda e agora sem as capturas de tela do Chromium que a cartela de abertura exigia — eram cerca de cem quadros desenhados um a um, minutos de espera por um texto que ninguém pediu. Se quiser uma cartela, escreva na aba Cards e ela entra. Traz junto os consertos das duas versões anteriores: o vídeo que congelava por volta dos cinco segundos, e a checagem de atualização que ficava presa numa versão velha."
+  "notas": "O estilo Sem áudio não fecha mais com a logo. Agora ele entrega exatamente o corte: nada de vinheta no fim, nada de cartela no começo, nada de legenda, trilha ou efeito sonoro — o arquivo tem a duração que a revisão mostra, quadro por quadro, com a faixa de áudio em silêncio para você pôr a música na pós. O Evento continua com a cartela e a vinheta de sempre."
 }

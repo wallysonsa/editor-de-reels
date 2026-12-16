@@ -14,8 +14,8 @@ ARQ = "estilo.json"
 OPCOES = [
     ("produto", "Produto", "cortes limpos e motion graphics no padrão aprovado"),
     ("evento", "Evento", "acabamento documentário: cartelas sóbrias, apoio longo e vinheta da logo"),
-    ("mudo", "Sem áudio", "clipes curtos com zoom e transição, sem som e sem legenda — "
-                          "a trilha você põe no CapCut"),
+    ("mudo", "Sem áudio", "só o corte: clipes curtos com zoom e transição, sem som, sem "
+                          "legenda, sem cartela e sem logo — a trilha você põe no CapCut"),
     ("dinamico", "Dinâmico até 45 s", "ritmo rápido, no máximo 45 segundos"),
 ]
 

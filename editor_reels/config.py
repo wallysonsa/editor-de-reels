@@ -177,6 +177,8 @@ MUDO = {
     "transicoes": TRANSICOES,
     "lento": 0.75,           # câmera lenta mais marcada no clipe que o plano destaca
     "loudnorm_estatico": False,   # não há o que medir
+    "vinheta": False,        # sem o fecho da logo: aqui se entrega o corte, e só
+    "cartela": {},           # e sem cartela nenhuma (ver plan_mudo)
 }
 
 TIPOS = {

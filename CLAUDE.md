@@ -64,7 +64,7 @@ Duas dimensões independentes, que o usuário combina nos botões:
 |---|---|
 | `produto` | apresentação de produto: cortes limpos, legenda, motion graphics, som |
 | `evento` | acabamento de **documentário** para qualquer cobertura: cartela discreta, grade suave, apoio longo, câmera lenta no momento emotivo, sem efeito sonoro, vinheta da logo |
-| `mudo` | só o corte: clipes de 1,6–3,2 s, zoom alternado, xfade de 0,30 s, vinheta. **Sem transcrição, sem trilha (faixa silenciosa), sem legenda, sem efeito sonoro e sem cartela/motion** — a trilha entra na pós. O Claude decide só a **ordem** (é aí que está o storytelling) |
+| `mudo` | **só o corte**: clipes de 1,6–3,2 s, zoom alternado, xfade de 0,30 s. Sem transcrição, sem legenda, sem efeito sonoro, sem cartela/motion e sem a vinheta da logo; a trilha é uma faixa silenciosa e a música entra na pós. A duração entregue é a do corte, sem cauda. O Claude decide só a **ordem** (é aí que está o storytelling) |
 
 **Para acrescentar um estilo basta uma entrada nova em `config.TIPOS`.** Pendentes, que
 o usuário já pediu: tutorial, depoimento, oferta.

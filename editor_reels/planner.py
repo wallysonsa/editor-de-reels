@@ -146,17 +146,16 @@ def _compact_input(job_name: str, an: dict) -> str:
 # quais merecem um tempo a mais, qual entra em câmera lenta e o texto da cartela.
 PLAN_SCHEMA_MUDO = {
     "type": "object", "additionalProperties": False,
-    "required": ["ordem", "titulo", "subtitulo", "destaques", "lentos", "fora", "paleta",
-                 "observacoes"],
+    # Sem cartela e sem vinheta, não há onde um título ou uma cor entrarem: pedi-los seria
+    # gastar token para jogar a resposta fora. A cor, se um card for escrito depois na aba
+    # Cards, sai dos próprios clipes (dominant_colors), que é de onde ela deve sair.
+    "required": ["ordem", "destaques", "lentos", "fora", "observacoes"],
     "properties": {
         "ordem": _arr,                 # ids na ordem em que entram (T1, A2, ...)
-        "titulo": _str, "subtitulo": _str, "observacoes": _str,
+        "observacoes": _str,
         "destaques": _arr,             # clipes que ganham um tempo a mais na tela
         "lentos": _arr,                # clipes que entram em câmera lenta
         "fora": _arr,                  # clipes que não entram (tremido, repetido, escuro)
-        "paleta": {"type": "object", "additionalProperties": False,
-                   "required": ["primaria", "secundaria"],
-                   "properties": {"primaria": _str, "secundaria": _str}},
     },
 }
 
@@ -168,9 +167,7 @@ ORDEM: é o trabalho principal. Abra com o plano que situa o lugar (o mais abert
 
 "destaques": os 1 a 3 clipes que merecem um tempo a mais na tela (a imagem que vale ser vista). "lentos": os que ficam melhores em câmera lenta — movimento, gente, emoção; deixe [] se nenhum. "fora": clipe tremido, escuro, repetido ou que não acrescenta — só use quando sobrar material.
 
-"titulo" e "subtitulo": a cartela de abertura, discreta no canto. Título em 2 a 5 palavras, subtítulo opcional em caixa alta com 2 a 4 palavras. Não escreva nome de pessoa, cargo nem ano. Se as imagens não disserem com clareza o que é, deixe os dois vazios: cartela errada é pior do que nenhuma.
-
-PALETA: a cor que domina as imagens. Ela pinta a barra da cartela e o fundo da vinheta final — escolha um tom que funcione atrás de uma logo branca."""
+Não há texto na tela, nem cartela, nem logo, nem trilha: a ordem é tudo o que você entrega. "observacoes": uma linha sobre a história que a sequência conta."""
 
 
 def plan_mudo_claude(job_dir: Path, job_name: str, an: dict, log=print,
