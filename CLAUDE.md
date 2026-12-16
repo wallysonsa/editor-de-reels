@@ -64,7 +64,7 @@ Duas dimensões independentes, que o usuário combina nos botões:
 |---|---|
 | `produto` | apresentação de produto: cortes limpos, legenda, motion graphics, som |
 | `evento` | acabamento de **documentário** para qualquer cobertura: cartela discreta, grade suave, apoio longo, câmera lenta no momento emotivo, sem efeito sonoro, vinheta da logo |
-| `mudo` | **só o corte**: clipes de 1,6–3,2 s, zoom alternado, xfade de 0,30 s. Sem transcrição, sem legenda, sem efeito sonoro, sem cartela/motion e sem a vinheta da logo; a trilha é uma faixa silenciosa e a música entra na pós. A duração entregue é a do corte, sem cauda. O Claude decide só a **ordem** (é aí que está o storytelling) |
+| `mudo` | **só o corte**: clipes de 2,0–3,2 s, zoom alternado, corte seco (sem dissolve). Sem transcrição, sem legenda, sem efeito sonoro, sem cartela/motion e sem a vinheta da logo; a trilha é uma faixa silenciosa e a música entra na pós. A duração entregue é a do corte, sem cauda. O Claude decide só a **ordem** (é aí que está o storytelling) |
 
 **Para acrescentar um estilo basta uma entrada nova em `config.TIPOS`.** Pendentes, que
 o usuário já pediu: tutorial, depoimento, oferta.
@@ -118,6 +118,12 @@ subirem versão, com o número entre parênteses:
   transparência, e depois uma sobreposição no vídeo. Estilo que não pede texto na tela não
   gera card: `plan_mudo` devolve `cards: []` no `sem_audio`, e aí o `render_overlay` sai na
   primeira linha sem nem importar o Playwright.
+- **Callback que estoura não pode matar a bomba de eventos.** O `_pump` re-agenda a si mesmo
+  na última linha; uma exceção dentro de um `done` escapava da função inteira, o `after`
+  nunca rodava e a janela congelava para sempre — com o trabalho terminado e o vídeo já em
+  disco. Para quem usa, o sintoma é "travou no fim", e não tem nada a ver com o render:
+  foi o que custou três versões para achar. Qualquer valor que um estilo deixe nulo
+  (`lufs` no `sem_audio`) tem de ser tratado antes de entrar numa conta na tela.
 - Arquivo que o inventário deixou de fora é **listado**, não ignorado em silêncio.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.

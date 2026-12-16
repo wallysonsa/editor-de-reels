@@ -1001,7 +1001,21 @@ class App(tk.Tk):
                     if self.t_start and 0.02 < p < 0.99:
                         self.lbl_eta.config(text=self._eta(p))
                 elif kind == "done":
-                    val()
+                    try:
+                        val()
+                    except Exception as e:
+                        # Um callback que estoura NÃO pode derrubar a bomba: a exceção
+                        # escapava do _pump inteiro, o self.after abaixo nunca rodava e a
+                        # janela congelava para sempre -- com o trabalho já terminado e o
+                        # vídeo em disco. Agora o erro aparece no registro e a janela volta
+                        # a aceitar comandos.
+                        import traceback
+                        traceback.print_exc()
+                        self.txt.insert("end", time.strftime("%H:%M  ")
+                                        + f"ERRO ao atualizar a janela: {e}\n")
+                        self.txt.see("end")
+                        self.ocupado = False
+                        self.btn_acao.config(state="normal")
         except queue.Empty:
             pass
         self.after(80, self._pump)
@@ -1239,7 +1253,8 @@ class App(tk.Tk):
             check = self.job.verify()
             self.job.report(check, self.edits)
             self.q.put(("done", lambda: self._fill_info(check)))
-            self.log(f"Pronto: {self.job.out.name} · {check['duracao']}s · {check['lufs']} LUFS")
+            som = "sem trilha" if check["lufs"] is None else f"{check['lufs']} LUFS"
+            self.log(f"Pronto: {self.job.out.name} · {check['duracao']}s · {som}")
             if check["palavras_faltando"]:
                 self.log("Conferir na retranscrição: " + ", ".join(check["palavras_faltando"]))
             self.q.put(("done", lambda: self._set_step(4)))
@@ -1313,8 +1328,13 @@ class App(tk.Tk):
         tok = j.plan.get("_origem", {}).get("tokens", 0)
         self.info["tok"].config(text=f"{tok:,}".replace(",", ".") if tok else "0 (offline)")
         if check:
-            self.info["lufs"].config(text=f"{check['lufs']} LUFS",
-                                     fg=OK if abs(check["lufs"] + 14) < 1 else WARN)
+            # No Sem áudio o verify grava lufs=None de propósito: não há trilha para medir.
+            # Fazer conta com isso estourava TypeError aqui, no último passo do trabalho,
+            # com o vídeo já pronto -- e a janela congelava (ver _pump).
+            lufs = check.get("lufs")
+            self.info["lufs"].config(text="sem trilha" if lufs is None else f"{lufs} LUFS",
+                                     fg=FG if lufs is None else
+                                        (OK if abs(lufs + 14) < 1 else WARN))
         p = j.plan["paleta"]
         self.pal.delete("all")
         self.pal.update_idletasks()

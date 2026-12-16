@@ -157,11 +157,16 @@ EVENTO = {
 # cadência de Reels — clipes curtos, zoom alternado e transição entre eles. É para
 # material que não tem fala nenhuma (ou cuja fala não interessa): a trilha entra
 # depois, no CapCut, e o corte já está no ritmo dela.
-CLIPE_DUR = (1.6, 3.2)      # duração de cada clipe na montagem rápida
+# Medido no vídeo de referência aprovado pelo usuário (reels de loja, 57,6 s): 20 clipes,
+# cortes SECOS -- cada emenda é um pico de cena de um quadro só; um dissolve de 0,30 s
+# deixaria um borrão de nove quadros, e não há nenhum. Durações de 2,0 a 3,2 s, a maioria
+# em 3,0. O corte seco também tira do caminho a cadeia de xfade, onde uma peça curta
+# truncava o vídeo inteiro.
+CLIPE_DUR = (2.0, 3.2)      # duração de cada clipe na montagem rápida
 CLIPE_ABERTURA = 2.8        # o primeiro respira um pouco mais (situa a cena)
-CLIPE_FECHO = 3.0           # e o último também (fecha antes da vinheta)
+CLIPE_FECHO = 3.0           # e o último também
 ZOOM_MUDO = 0.12            # push-in / pull-out de 12% em cada clipe
-TRANSICAO = 0.30            # dissolve entre um clipe e o outro, em segundos
+TRANSICAO = 0.0             # corte seco, como na referência (0,30 = dissolve)
 TRANSICOES = ("fade", "smoothleft", "fade", "smoothup", "fade", "smoothright", "fade", "circleopen")
 
 MUDO = {
