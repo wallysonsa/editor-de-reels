@@ -152,8 +152,7 @@ class App(tk.Tk):
         # a versão vai no título: é a primeira coisa a conferir quando alguém diz
         # que a atualização não entrou
         self.title(f"Editor de Reels {versao.CODIGO}")
-        self.geometry("1280x820")
-        self.minsize(1120, 700)
+        self._geometria_que_cabe()
         self.configure(bg=BG)
         self.q: queue.Queue = queue.Queue()
         self.job: pipeline.Job | None = None
@@ -182,6 +181,22 @@ class App(tk.Tk):
     def _close(self):
         self.preview.close()
         self.destroy()
+
+    def _geometria_que_cabe(self):
+        """Abre a janela no tamanho que a tela aguenta.
+
+        Fixar 1280x820 com mínimo de 1120x700 funciona no monitor grande e quebra
+        no notebook: numa tela de 1366x768 — ou em qualquer tela com a escala do
+        Windows em 125%, que encolhe a área que o Tk enxerga — a janela nasce mais
+        alta que a tela e o Windows corta o rodapé dela. O que some é o fim das
+        colunas, e foi assim que a cor dos cards deixou de aparecer na máquina de
+        uma pessoa e continuou aparecendo na de outra.
+        """
+        larg_tela, alt_tela = self.winfo_screenwidth(), self.winfo_screenheight()
+        larg = max(900, min(1280, larg_tela - 60))
+        alt = max(600, min(820, alt_tela - 90))      # barra de tarefas e título
+        self.geometry(f"{larg}x{alt}")
+        self.minsize(min(1120, larg), min(700, alt))
 
     # ------------------------------------------------------------------ estilo
     def _style(self):
@@ -735,8 +750,7 @@ class App(tk.Tk):
         self.ctree.bind("<Double-1>", self._edit_card)
         self.ctree.bind("<space>", self._toggle_card)
 
-        right = ttk.Frame(split, style="Panel.TFrame", padding=(14, 0, 0, 0))
-        right.pack(side="right", fill="y")
+        right = self._coluna_rolavel(split)
         self.canvas = tk.Canvas(right, width=PREV_W, height=PREV_H, bg=CARD, highlightthickness=0)
         self.canvas.pack()
         self.lbl_prev = ttk.Label(right, text="selecione um card", style="MutedP.TLabel", wraplength=PREV_W)
@@ -744,6 +758,63 @@ class App(tk.Tk):
         ttk.Button(right, text="Editar texto", command=self._edit_card, style="Ghost.TButton").pack(fill="x", pady=2)
         ttk.Button(right, text="Remover card", command=self._del_card, style="Ghost.TButton").pack(fill="x", pady=2)
         self._build_cores(right)
+        self._rolar_com_roda(right)
+
+    def _coluna_rolavel(self, pai):
+        """A coluna da prévia, que rola quando a janela é mais baixa que o conteúdo.
+
+        A prévia do card, os botões e a cor dos cards somam ~650 px empilhados. Em
+        janela baixa o pack simplesmente não desenha o que passa do fim: a pessoa vê
+        a prévia e os dois botões, e a parte da cor não existe na tela — sem aviso
+        nenhum, como se a versão fosse outra. Com a rolagem, o que não cabe continua
+        alcançável, e a barra só aparece quando falta altura.
+        """
+        caixa = ttk.Frame(pai, style="Panel.TFrame")
+        caixa.pack(side="right", fill="y")
+        cv = tk.Canvas(caixa, width=PREV_W + 14, bg=PANEL, highlightthickness=0, bd=0)
+        self._cores_sb = ttk.Scrollbar(caixa, orient="vertical", command=cv.yview)
+        cv.configure(yscrollcommand=self._cores_sb.set)
+        cv.pack(side="left", fill="both", expand=True)
+        dentro = ttk.Frame(cv, style="Panel.TFrame", padding=(14, 0, 0, 0))
+        jan = cv.create_window((0, 0), window=dentro, anchor="nw")
+
+        def _medir(_e=None):
+            cv.configure(scrollregion=cv.bbox("all"))
+            falta = dentro.winfo_reqheight() > cv.winfo_height()
+            if falta and not self._cores_sb.winfo_ismapped():
+                self._cores_sb.pack(side="right", fill="y")
+            elif not falta and self._cores_sb.winfo_ismapped():
+                self._cores_sb.pack_forget()
+                cv.yview_moveto(0)
+
+        dentro.bind("<Configure>", _medir)
+        cv.bind("<Configure>", lambda e: (cv.itemconfigure(jan, width=e.width), _medir()))
+        self._cores_cv_rol = cv
+        return dentro
+
+    def _rolar_com_roda(self, w):
+        """Liga a roda do mouse na coluna da prévia, nela e em cada filho.
+
+        O <Enter> do canvas não serve sozinho: o quadro de dentro é filho dele, e
+        entrar no filho já conta como sair do canvas. Por isso a roda é ligada em
+        cada widget, e não em `bind_all`, que roubaria a roda das tabelas.
+        """
+        cv = self._cores_cv_rol
+
+        def _roda(e):
+            if self._cores_sb.winfo_ismapped():
+                cv.yview_scroll(-1 if e.delta > 0 else 1, "units")
+            return "break"
+
+        for alvo in (cv, w, *self._descendentes(w)):
+            alvo.bind("<MouseWheel>", _roda)
+            alvo.bind("<Button-4>", lambda _e: cv.yview_scroll(-1, "units"))
+            alvo.bind("<Button-5>", lambda _e: cv.yview_scroll(1, "units"))
+
+    def _descendentes(self, w):
+        for filho in w.winfo_children():
+            yield filho
+            yield from self._descendentes(filho)
 
     # ------------------------------------------------------------------ cores
     def _build_cores(self, p):

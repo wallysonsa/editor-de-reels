@@ -125,6 +125,12 @@ subirem versão, com o número entre parênteses:
   foi o que custou três versões para achar. Qualquer valor que um estilo deixe nulo
   (`lufs` no `sem_audio`) tem de ser tratado antes de entrar numa conta na tela.
 - Arquivo que o inventário deixou de fora é **listado**, não ignorado em silêncio.
+- **Nada de tamanho de janela cravado.** 1280x820 com mínimo de 1120x700 cabia no monitor
+  grande e estourava no notebook (1366x768, ou qualquer tela com a escala do Windows em
+  125%): a janela nascia mais alta que a tela, o Windows cortava o rodapé e o fim das
+  colunas desaparecia — foi assim que a cor dos cards "não existia" numa máquina e
+  aparecia em outra. Coluna alta rola (`_coluna_rolavel`); janela abre pelo que a tela
+  aguenta (`_geometria_que_cabe`).
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.
 - Só recursos gratuitos e locais — nada de serviço pago de geração.
