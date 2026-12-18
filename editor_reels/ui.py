@@ -171,6 +171,8 @@ class App(tk.Tk):
         self.var_tema = tk.StringVar(value=tema.atual())
         self.preview = preview.PreviewEngine()
         self._img = None
+        self._arr = None                 # arrasto em curso na prévia: (x, y) de onde pegou
+        self._caixa_card: tuple | None = None   # onde o card está, em pixels do vídeo
         self._style()
         self._build()
         self._pintar_tags()
@@ -755,8 +757,10 @@ class App(tk.Tk):
         self.canvas.pack()
         self.lbl_prev = ttk.Label(right, text="selecione um card", style="MutedP.TLabel", wraplength=PREV_W)
         self.lbl_prev.pack(pady=(6, 8))
+        self._ligar_arrasto()
         ttk.Button(right, text="Editar texto", command=self._edit_card, style="Ghost.TButton").pack(fill="x", pady=2)
         ttk.Button(right, text="Remover card", command=self._del_card, style="Ghost.TButton").pack(fill="x", pady=2)
+        self._build_mover(right)
         self._build_cores(right)
         self._rolar_com_roda(right)
 
@@ -815,6 +819,118 @@ class App(tk.Tk):
         for filho in w.winfo_children():
             yield filho
             yield from self._descendentes(filho)
+
+    # ------------------------------------------------------------------ mover o card
+    def _build_mover(self, p):
+        """Tirar o card do rosto de quem fala, arrastando na prévia.
+
+        A conta automática lê o rosto no frame em que o card entra e põe o card acima
+        da cabeça. Quando a pessoa se mexe no meio da frase, ou quando há duas pessoas
+        na cena, o card cai no rosto mesmo assim — e aí quem decide é quem está vendo.
+        """
+        ttk.Label(p, text="POSIÇÃO DO CARD", style="MutedP.TLabel").pack(anchor="w", pady=(12, 3))
+        ttk.Label(p, text="arraste na prévia · setas ajustam fino (Shift = passo maior)",
+                  style="MutedP.TLabel", wraplength=PREV_W).pack(anchor="w")
+        self.btn_pos_auto = ttk.Button(p, text="Voltar à posição automática",
+                                       style="Ghost.TButton", command=self._pos_auto,
+                                       state="disabled")
+        self.btn_pos_auto.pack(fill="x", pady=(5, 2))
+        self.lbl_pos = ttk.Label(p, text="", style="MutedP.TLabel", wraplength=PREV_W)
+        self.lbl_pos.pack(anchor="w")
+
+    def _ligar_arrasto(self):
+        """A prévia vira alvo de arrasto: pressiona, arrasta, solta."""
+        cv = self.canvas
+        cv.config(cursor="fleur", takefocus=True)
+        cv.bind("<Button-1>", self._arrasto_inicio)
+        cv.bind("<B1-Motion>", self._arrasto_move)
+        cv.bind("<ButtonRelease-1>", self._arrasto_fim)
+        for tecla, dx, dy in (("Up", 0, -1), ("Down", 0, 1), ("Left", -1, 0), ("Right", 1, 0)):
+            cv.bind(f"<{tecla}>", lambda _e, dx=dx, dy=dy: self._mover_card(dx * 8, dy * 8))
+            cv.bind(f"<Shift-{tecla}>", lambda _e, dx=dx, dy=dy: self._mover_card(dx * 40, dy * 40))
+
+    @property
+    def _fator(self) -> float:
+        """Quantos pixels do vídeo cabem em um pixel da prévia."""
+        return config.OUT_W / float(PREV_W)
+
+    def _arrasto_inicio(self, e):
+        self.canvas.focus_set()
+        self._arr = (e.x, e.y) if self._card_sel() else None
+
+    def _arrasto_move(self, e):
+        """Contorno pontilhado onde o card vai parar, sem refazer a prévia a cada pixel."""
+        if not self._arr or not self._caixa_card:
+            return
+        x0, y0, x1, y1 = [v / self._fator for v in self._caixa_card]
+        dx, dy = e.x - self._arr[0], e.y - self._arr[1]
+        if not self._pode_x():
+            dx = 0
+        self.canvas.delete("fantasma")
+        self.canvas.create_rectangle(x0 + dx, y0 + dy, x1 + dx, y1 + dy,
+                                     outline=ACC, width=2, dash=(4, 3), tags="fantasma")
+
+    def _arrasto_fim(self, e):
+        if not self._arr:
+            return
+        dx, dy = e.x - self._arr[0], e.y - self._arr[1]
+        self._arr = None
+        self.canvas.delete("fantasma")
+        if abs(dx) < 2 and abs(dy) < 2:        # foi clique, não arrasto
+            return
+        self._mover_card(dx * self._fator, dy * self._fator)
+
+    def _pode_x(self) -> bool:
+        """Só a cartela do documentário anda de lado: o resto é centralizado no vídeo."""
+        c = self._tl_card_sel()
+        return bool(c and (c.get("area") or {}).get("align") == "left")
+
+    def _tl_card_sel(self) -> dict | None:
+        iid = self.ctree.focus()
+        if not iid or not self.job:
+            return None
+        return self.job.tl["cards"][int(iid)]
+
+    def _mover_card(self, dx: float, dy: float):
+        """Guarda no plano a posição deste card, em pixels do vídeo (1080x1920)."""
+        c, pc = self._tl_card_sel(), self._card_sel()
+        if not c or not pc:
+            return
+        area = c.get("area") or {}
+        pos = {"anchor": area.get("anchor", "top"),
+               "y": int(round(area.get("y", 220) + dy))}
+        if self._pode_x():
+            pos["x"] = int(round(area.get("x", 92) + dx))
+        pc["pos"] = pos
+        self.edits += 1
+        self.log(f"Card movido para y={pos['y']} px"
+                 + (f", x={pos['x']} px" if "x" in pos else "") + " (vale só para este card).")
+        self._rebuild()
+        self._show_preview()
+
+    def _pos_auto(self):
+        """Devolve este card à conta automática (acima da cabeça de quem fala)."""
+        pc = self._card_sel()
+        if not pc:
+            messagebox.showinfo("Posição do card", "Selecione um card na lista primeiro.")
+            return
+        if not pc.pop("pos", None):
+            return
+        self.edits += 1
+        self.log("Card voltou à posição automática.")
+        self._rebuild()
+        self._show_preview()
+
+    def _mostrar_pos(self, c: dict):
+        """Diz, embaixo da prévia, se a posição é a automática ou a escolhida à mão."""
+        area = c.get("area") or {}
+        onde = "topo" if area.get("anchor", "top") == "top" else "base"
+        if area.get("manual"):
+            txt = f"posição escolhida por você · {onde} em y={area.get('y')} px"
+        else:
+            txt = f"posição automática · {onde} em y={area.get('y')} px"
+        self.lbl_pos.config(text=txt)
+        self.btn_pos_auto.config(state="normal" if area.get("manual") else "disabled")
 
     # ------------------------------------------------------------------ cores
     def _build_cores(self, p):
@@ -1386,6 +1502,10 @@ class App(tk.Tk):
             self.log("· " + n)
 
     def _fill_cards(self):
+        # Qual linha estava escolhida: refazer a lista apaga a seleção, e sem ela a
+        # prévia some a cada mudança -- mover um card ficaria impossível, porque o
+        # segundo arrasto não teria mais card selecionado.
+        antes = self.ctree.focus()
         self.ctree.delete(*self.ctree.get_children())
         for i, c in enumerate(self.job.tl["cards"]):
             txt = " / ".join(x for x in [c.get("pilula"), c.get("titulo"), c.get("subtitulo"),
@@ -1396,7 +1516,13 @@ class App(tk.Tk):
                 self.ctree.tag_configure(f"cor{i}", foreground=cor)
                 tags = (f"cor{i}",)
                 txt = "\u25cf  " + txt
+            if (c.get("area") or {}).get("manual"):
+                txt = "\u2725  " + txt        # card que a pessoa moveu à mão
             self.ctree.insert("", "end", iid=str(i), values=(f"{c['t0']:.1f}s", c["tipo"], txt), tags=tags)
+        if antes and self.ctree.exists(antes):
+            self.ctree.focus(antes)
+            self.ctree.selection_set(antes)
+            self.ctree.see(antes)
 
     def _fill_info(self, check: dict | None = None):
         j = self.job
@@ -1444,6 +1570,7 @@ class App(tk.Tk):
             return
         c = self.job.tl["cards"][int(iid)]
         self._paint_presets()
+        self._mostrar_pos(c)
         base = self.job.dir / "render" / "base.mp4"
         if not base.exists():
             self.lbl_prev.config(text="a prévia aparece depois do primeiro render")
@@ -1451,16 +1578,17 @@ class App(tk.Tk):
         t = c["t0"] + 0.45
         self.lbl_prev.config(text=f"t = {t:.1f}s   ·   gerando…")
 
-        def done(img, err=None):
+        def done(img, err=None, caixa=None):
             if img is None:
                 self.q.put(("done", lambda: self.lbl_prev.config(text=f"prévia indisponível: {err}")))
                 return
             p = preview.frame_png(img, self.job.dir / "render" / "_preview.png")
-            self.q.put(("done", lambda: self._set_img(p, t, c)))
+            self.q.put(("done", lambda: self._set_img(p, t, c, caixa)))
         self.preview.request(base, self.job.tl["cards"], self.job.plan["paleta"], t, PREV_W, done)
 
-    def _set_img(self, path, t, c):
+    def _set_img(self, path, t, c, caixa=None):
         self._img = tk.PhotoImage(file=path)
+        self._caixa_card = caixa
         self.canvas.delete("all")
         self.canvas.create_image(PREV_W // 2, PREV_H // 2, image=self._img)
         self.lbl_prev.config(text=f"t = {t:.1f}s   ·   {c['tipo']}   ·   entra em “{c['palavra']}”")

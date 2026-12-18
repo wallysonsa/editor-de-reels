@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.23",
+  "codigo": "1.0.24",
   "runtime_minimo": "1.0.0",
-  "notas": "A cor dos cards volta a aparecer em tela de notebook. A janela agora nasce do tamanho que a tela aguenta e a coluna da prévia rola quando o conteúdo não cabe: em tela baixa, ou com a escala do Windows em 125%, o fim dessa coluna — a faixa de temas, as cores Principal e Fecho e o \"Guardar como cor da marca\" — ficava fora da área desenhada e parecia não existir na aba Cards."
+  "notas": "Dá para mover o card que caiu no rosto de quem fala. Na aba Cards, arraste a prévia: um contorno pontilhado mostra onde o card vai parar e, ao soltar, a prévia é refeita no lugar novo — as setas do teclado ajustam de 8 em 8 px, e Shift de 40 em 40. O card movido aparece na lista com ✥ na frente, a posição vale só para ele, fica guardada no trabalho e Renderizar refaz só os motion graphics. \"Voltar à posição automática\" devolve o card ao cálculo do programa."
 }

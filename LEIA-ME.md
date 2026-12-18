@@ -16,7 +16,7 @@ A lateral mostra os quatro passos, os números do vídeo (duração, cards, trec
    **Analisar e planejar**: transcreve, limpa os cortes e monta o plano criativo.
 3. Revise nas abas:
    - **Sequência**: espaço (ou clique duplo) tira e devolve uma frase. Na linha do take — a que mostra o nome do arquivo — a mesma tecla **tira o take inteiro**, para quando um take não ficou bom; apertando de novo ele volta com as mesmas frases que estavam marcadas. Clique duplo na coluna *Apoio* troca o B-roll da narração.
-   - **Cards**: clique mostra a **prévia** do card sobre o frame do vídeo; clique duplo edita o texto; espaço remove. Abaixo da prévia você troca a **cor dos cards**.
+   - **Cards**: clique mostra a **prévia** do card sobre o frame do vídeo; clique duplo edita o texto; espaço remove. Abaixo da prévia você troca a **cor dos cards** e **move o card** que caiu no rosto (arrastando).
    - **Legendas**: a fala já vem quebrada em blocos sincronizados. Clique duplo (ou Enter) corrige o texto de um bloco.
 4. **Renderizar** — gera o vídeo, confere e escreve o relatório.
 5. **▶ Ver vídeo** abre o resultado; **Abrir pasta do resultado** mostra os arquivos.
@@ -154,6 +154,25 @@ Na aba **Cards**, abaixo da prévia, fica a faixa **COR DOS CARDS**:
 
 A cor vive no `plano.json`: clicar em **Renderizar** reaproveita o vídeo base e refaz só os
 motion graphics. É rápido e não gasta token nenhum.
+
+## Mover um card que caiu no rosto
+O programa põe o card acima da cabeça de quem fala, lendo o rosto no frame em que o card
+entra. Quando a pessoa se mexe no meio da frase, ou quando há duas pessoas na cena, o card
+pode cair bem no rosto mesmo assim. Na aba **Cards**, abaixo da prévia, fica **POSIÇÃO DO
+CARD**:
+
+- **arraste a prévia** com o mouse: enquanto você arrasta, um contorno pontilhado mostra onde
+  o card vai parar; ao soltar, a prévia é refeita já no lugar novo;
+- as **setas do teclado** ajustam de 8 em 8 px (com **Shift**, de 40 em 40) — clique na prévia
+  uma vez para ela receber as setas;
+- cards centralizados andam só para cima e para baixo; a **cartela** do acabamento
+  documentário, que fica encostada na margem esquerda, anda também para os lados;
+- o card movido aparece na lista com **✥** na frente, e embaixo da prévia o texto diz a altura
+  escolhida, em pixels do vídeo (1080×1920, contados do topo);
+- **Voltar à posição automática** devolve o card ao cálculo do programa.
+
+A posição é de um card só e vive no `plano.json`, em `pos` — reabrir o trabalho mantém o que
+você escolheu, e **Renderizar** refaz só os motion graphics.
 
 ## Legendas
 O programa queima a legenda no vídeo: **Montserrat Bold**, branca com contorno escuro, no rodapé,

@@ -385,8 +385,42 @@ def place_cards(plan: dict, tl: dict, est: dict | None = None) -> list[dict]:
         if a["t1"] > b["t0"] - 0.02:
             a["t1"] = round(max(a["t0"] + 0.5, b["t0"] - 0.02), 3)
     for c in cards:
-        c["area"] = area_at(tl, c["t0"] + 0.05, est)
+        c["area"] = com_posicao(area_at(tl, c["t0"] + 0.05, est), c.get("pos"))
     return cards
+
+
+# A conta automática põe o card acima da cabeça de quem fala, lendo o rosto no frame
+# do começo. Quando o rosto se mexe no meio da frase, ou quando são duas pessoas na
+# cena, o card cai bem no rosto mesmo assim. Por isso a pessoa pode mover o card na
+# aba Cards, e o que ela escolher vale por cima da conta — por card, guardado no
+# plano.json em "pos", e não no código: é escolha de um trabalho, não de formato.
+MARGEM_POS = 60           # o card nunca encosta na borda do vídeo
+ALTURA_MIN = 200          # e nunca fica com menos altura do que isto para caber
+
+
+def com_posicao(area: dict, pos: dict | None) -> dict:
+    """A área do card com a posição escolhida à mão por cima, se houver.
+
+    `y` é sempre medido do topo do vídeo: com `anchor` "top" é a borda de cima do
+    card, com "bottom" é a de baixo (é assim que o motion.html lê). O limite guarda
+    `maxh` em pelo menos ALTURA_MIN — parar o card a 20 px da borda com altura livre
+    zerada o fazia transbordar para fora do quadro em vez de encolher.
+    """
+    if not pos:
+        return area
+    a = dict(area)
+    a["anchor"] = pos.get("anchor") or a.get("anchor") or "top"
+    y = int(round(float(pos.get("y", a.get("y", 220)))))
+    if a["anchor"] == "top":
+        a["y"] = max(MARGEM_POS, min(config.OUT_H - MARGEM_POS - ALTURA_MIN, y))
+        a["maxh"] = config.OUT_H - a["y"] - MARGEM_POS
+    else:
+        a["y"] = max(MARGEM_POS + ALTURA_MIN, min(config.OUT_H - MARGEM_POS, y))
+        a["maxh"] = a["y"] - MARGEM_POS
+    if pos.get("x") is not None and a.get("align") == "left":
+        a["x"] = max(MARGEM_POS, min(config.OUT_W - 200, int(round(float(pos["x"])))))
+    a["manual"] = True
+    return a
 
 
 def _rarear(cards: list[dict], tl: dict, est: dict) -> list[dict]:

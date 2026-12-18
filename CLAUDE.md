@@ -131,6 +131,12 @@ subirem versão, com o número entre parênteses:
   colunas desaparecia — foi assim que a cor dos cards "não existia" numa máquina e
   aparecia em outra. Coluna alta rola (`_coluna_rolavel`); janela abre pelo que a tela
   aguenta (`_geometria_que_cabe`).
+- **A posição do card é conta, não constante.** `timeline.area_at` lê o rosto no frame em
+  que o card entra e o põe acima da cabeça; quando a pessoa se mexe no meio da frase ou
+  há duas na cena, ele cai no rosto assim mesmo. Quem está vendo decide: a aba Cards move
+  o card e `timeline.com_posicao` aplica isso por cima, de `plano.json` → `pos` (por card,
+  nunca no código — é escolha de um trabalho). `y` é sempre medido do topo do vídeo: com
+  `anchor` "top" é a borda de cima do card, com "bottom" é a de baixo.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.
 - Só recursos gratuitos e locais — nada de serviço pago de geração.

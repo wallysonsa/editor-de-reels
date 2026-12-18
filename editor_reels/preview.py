@@ -61,7 +61,8 @@ class PreviewEngine:
                         self._sig = sig
                     page.evaluate("t => render(t)", t)
                     png = page.screenshot(omit_background=True)
-                    cb(self._compose(base, png, t, width))
+                    img, caixa = self._compose(base, png, t, width)
+                    cb(img, None, caixa)
                 except Exception as e:
                     cb(None, str(e))
         finally:
@@ -74,9 +75,26 @@ class PreviewEngine:
                 pass
 
     @staticmethod
-    def _compose(base: str, png: bytes, t: float, width: int) -> np.ndarray:
+    def _caixa(ov: np.ndarray) -> tuple | None:
+        """Onde o card está no quadro, em pixels da saída (None se não há card).
+
+        Sai do próprio alfa da captura: o motion.html só desenha card, então tudo que
+        não é transparente é o card. É isto que deixa a janela desenhar o contorno no
+        lugar certo enquanto a pessoa arrasta o card para fora do rosto.
+        """
+        if ov.ndim != 3 or ov.shape[2] != 4:
+            return None
+        linhas = np.where(ov[:, :, 3].max(axis=1) > 8)[0]
+        colunas = np.where(ov[:, :, 3].max(axis=0) > 8)[0]
+        if not len(linhas) or not len(colunas):
+            return None
+        return (int(colunas[0]), int(linhas[0]), int(colunas[-1]), int(linhas[-1]))
+
+    @classmethod
+    def _compose(cls, base: str, png: bytes, t: float, width: int) -> tuple:
         frame = media.grab_frame(base, t, width)                       # RGB
         ov = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
+        caixa = cls._caixa(ov)                 # antes de reduzir: a caixa é da saída
         ov = cv2.resize(ov, (frame.shape[1], frame.shape[0]), interpolation=cv2.INTER_AREA)
         if ov.shape[2] == 4:
             a = ov[:, :, 3:4].astype(np.float32) / 255.0
@@ -84,7 +102,7 @@ class PreviewEngine:
             out = frame.astype(np.float32) * (1 - a) + rgb * a
         else:
             out = ov[:, :, ::-1].astype(np.float32)
-        return out.clip(0, 255).astype(np.uint8)
+        return out.clip(0, 255).astype(np.uint8), caixa
 
 
 def frame_png(img: np.ndarray, path) -> str:
