@@ -31,9 +31,31 @@ PADRAO = {
 }
 
 
-def spec(est: dict | None = None) -> dict:
-    """Parâmetros da legenda já com o que o estilo do vídeo muda."""
-    return {**PADRAO, **((est or {}).get("legenda") or {})}
+# Valores que o preset acrescenta e o PADRAO não tem.
+EXTRA = {"destaque": False, "tam_destaque": 0, "cor_destaque": None}
+
+
+def preset_nome(est: dict | None = None, doc: dict | None = None) -> str:
+    """Qual preset vale: o que você escolheu no trabalho, senão o do estilo do vídeo."""
+    if doc and doc.get("preset") in config.PRESETS_LEGENDA:
+        return doc["preset"]
+    if (est or {}).get("doc"):
+        return "documentario"
+    return config.PRESET_LEGENDA_PADRAO
+
+
+def spec(est: dict | None = None, preset: str | None = None) -> dict:
+    """Parâmetros da legenda: o padrão, o que o estilo do vídeo muda, e o preset por cima.
+
+    O preset vem por último de propósito: escolher "Dinâmica" num vídeo de evento tem
+    de ganhar do tamanho que o acabamento documentário pediria.
+    """
+    leg = {**PADRAO, **EXTRA, **((est or {}).get("legenda") or {})}
+    if preset:
+        p = {k: v for k, v in config.PRESETS_LEGENDA.get(preset, {}).items()
+             if k not in ("nome", "descricao")}
+        leg.update(p)
+    return leg
 
 
 # ---------------------------------------------------------------- agrupar linhas
@@ -73,14 +95,14 @@ def _wrap(texto: str, leg: dict | None = None) -> list[str]:
     return linhas[: leg["max_linhas"]]
 
 
-def build_lines(words: list[dict], est: dict | None = None) -> list[dict]:
+def build_lines(words: list[dict], leg: dict | None = None) -> list[dict]:
     """Palavras da linha do tempo -> blocos de legenda na ordem do vídeo.
 
     Fecha o bloco na pausa, na pontuação ou quando enche as duas linhas. Quando é o
     tamanho que obriga a cortar, volta até a última vírgula do bloco para não partir
     um nome no meio ("NutriMax / Forte").
     """
-    leg = spec(est)
+    leg = leg or {**PADRAO, **EXTRA}
     limite = leg["max_chars"] * leg["max_linhas"]
     blocos: list[list[dict]] = []
     cur: list[dict] = []
@@ -125,19 +147,23 @@ def build_lines(words: list[dict], est: dict | None = None) -> list[dict]:
     for i, ws in enumerate(juntos):
         t0 = max(0.0, ws[0]["t0"] - leg["antes"])
         t1 = ws[-1]["t1"] + leg["depois"]
-        out.append({"i": i, "t0": round(t0, 3), "t1": round(t1, 3), "texto": texto(ws).strip()})
+        # as palavras com o tempo de cada uma ficam no bloco: é delas que sai a
+        # palavra destacada, e sem isso o preset dinâmico não teria o que ampliar
+        out.append({"i": i, "t0": round(t0, 3), "t1": round(t1, 3), "texto": texto(ws).strip(),
+                    "palavras": [{"w": x["w"], "t0": round(x["t0"], 3), "t1": round(x["t1"], 3)}
+                                 for x in ws]})
     for a, b in zip(out, out[1:]):
         if a["t1"] > b["t0"]:
             a["t1"] = round(max(a["t0"] + 0.3, b["t0"] - 0.01), 3)
     return out
 
 
-def words_signature(words: list[dict], est: dict | None = None) -> str:
+def words_signature(words: list[dict], est: dict | None = None, preset: str | None = None) -> str:
     """Muda quando o corte muda — ou quando o dicionário aprende uma palavra nova,
     para a legenda de um trabalho antigo também sair com o nome certo."""
     data = [(w["w"], round(w["t0"], 2)) for w in words]
     data.append(sorted(memory.corrections().items()))
-    data.append(sorted((k, str(v)) for k, v in spec(est).items()))
+    data.append(sorted((k, str(v)) for k, v in spec(est, preset).items()))
     return hashlib.sha1(json.dumps(data, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
@@ -151,17 +177,19 @@ def save(job_dir: Path, doc: dict):
     media.save_json(doc, Path(job_dir) / ARQ)
 
 
-def for_job(job_dir: Path, tl: dict, force: bool = False, est: dict | None = None) -> dict:
+def for_job(job_dir: Path, tl: dict, force: bool = False, est: dict | None = None,
+            preset: str | None = None) -> dict:
     """Legendas do trabalho: mantém os textos corrigidos à mão enquanto o corte não muda."""
     est = est or tl.get("estilo")
-    sig = words_signature(tl["words"], est)
     doc = load(job_dir)
-    if doc and not force and doc.get("sig") == sig:
+    preset = preset or preset_nome(est, doc)
+    sig = words_signature(tl["words"], est, preset)
+    if doc and not force and doc.get("sig") == sig and doc.get("preset") == preset:
         return doc
     # o dicionário também passa aqui: assim um trabalho antigo já sai com o nome certo
     palavras = [dict(w) for w in tl["words"]]
     memory.apply_corrections_words(palavras)
-    novas = build_lines(palavras, est)
+    novas = build_lines(palavras, spec(est, preset))
     if doc and not force:
         # o corte mudou: reaproveita o texto editado dos blocos que começam no mesmo ponto
         antigas = {round(l["t0"], 1): l for l in doc.get("linhas", []) if l.get("editado")}
@@ -170,7 +198,8 @@ def for_job(job_dir: Path, tl: dict, force: bool = False, est: dict | None = Non
             if velha:
                 l["texto"] = velha["texto"]
                 l["editado"] = True
-    doc = {"sig": sig, "ligada": (doc or {}).get("ligada", True), "linhas": novas}
+    doc = {"sig": sig, "preset": preset, "ligada": (doc or {}).get("ligada", True),
+           "linhas": novas}
     save(job_dir, doc)
     return doc
 
@@ -190,10 +219,124 @@ def _cor(hexa: str, alpha: int = 0) -> str:
     return f"&H{alpha:02X}{b}{g}{r}".upper()
 
 
-def write_ass(linhas: list[dict], out: Path, est: dict | None = None) -> Path:
+def _c1(hexa: str) -> str:
+    """#RRGGBB -> &HBBGGRR& — a forma que vai DENTRO da linha, em \\1c."""
+    h = (hexa or "#FFFFFF").lstrip("#")
+    return f"&H{h[4:6]}{h[2:4]}{h[0:2]}&".upper()
+
+
+# Palavra que não merece ser a destacada: artigo, preposição, verbo de ligação.
+# Destacar "que" em letra garrafal faz o bloco inteiro parecer erro.
+_FRACAS = set(config.LEGENDA_NAO_TERMINA) | {
+    "é", "eu", "ele", "ela", "isso", "isto", "esse", "essa", "este", "esta", "aqui",
+    "ali", "lá", "já", "não", "sim", "também", "tem", "ter", "ser", "está", "tá",
+    "vai", "foi", "vem", "você", "vocês", "nós", "meu", "minha", "seu", "sua",
+}
+
+
+def _nucleo(t: str) -> str:
+    return re.sub(r"[^\wÀ-ÿ]", "", t).lower()
+
+
+def _destaque_idx(palavras: list[dict]) -> int:
+    """Qual palavra do bloco ganha o tamanho grande.
+
+    Quem fala segura a palavra que quer enfatizar. Então a medida é o tempo gasto
+    POR LETRA: "plantio" dito em 0,6 s pesa mais que "da" dito em 0,2 s, e a conta
+    não premia palavra comprida só por ser comprida. Artigo e preposição ficam fora.
+
+    Sem tempo por palavra (texto corrigido à mão), vale a mais comprida: pior
+    critério, mas nunca destaca um "de".
+    """
+    fortes = [i for i, w in enumerate(palavras)
+              if len(_nucleo(w["w"])) >= 4 and _nucleo(w["w"]) not in _FRACAS]
+    if not fortes:
+        fortes = list(range(len(palavras)))
+    if not fortes:
+        return 0
+    tem_tempo = any(float(w.get("t1", 0)) - float(w.get("t0", 0)) > 0.02 for w in palavras)
+    if tem_tempo:
+        return max(fortes, key=lambda i: (float(palavras[i].get("t1", 0))
+                                          - float(palavras[i].get("t0", 0)))
+                   / max(1, len(_nucleo(palavras[i]["w"]))))
+    return max(fortes, key=lambda i: len(_nucleo(palavras[i]["w"])))
+
+
+def _palavras_do_bloco(l: dict) -> list[dict]:
+    """As palavras com tempo — mas só se ainda forem as deste texto.
+
+    Corrigir a legenda à mão muda "texto" e não mexe em "palavras". Usar a lista
+    velha aqui escreveria na tela o texto ANTIGO, jogando a correção fora sem
+    avisar. Quando as duas não batem, o texto corrigido manda, e o destaque passa
+    a sair do tamanho da palavra.
+    """
+    pal = l.get("palavras") or []
+    texto = l.get("texto", "")
+    if pal and _nucleo("".join(w["w"] for w in pal)) == _nucleo(texto):
+        return pal
+    return [{"w": w, "t0": 0.0, "t1": 0.0} for w in texto.split()]
+
+
+def _quebrar(pecas: list[tuple], leg: dict) -> list[list[tuple]]:
+    """Quebra em linhas contando a LARGURA de cada palavra, não os caracteres.
+
+    Com dois tamanhos no mesmo bloco, contar caractere mente: "plantio" em 104 px
+    ocupa quase o dobro de "questão" em 56 px. A conta aqui é len x tamanho.
+    """
+    teto = leg["max_chars"] * leg["tam"]
+    linhas, atual, larg = [], [], 0
+    for txt, tam, cor in pecas:
+        w = len(txt) * tam
+        if atual and larg + w > teto:
+            linhas.append(atual)
+            atual, larg = [], 0
+            if len(linhas) >= leg["max_linhas"]:
+                break
+        atual.append((txt, tam, cor))
+        larg += w + tam * 0.4
+    if atual and len(linhas) < leg["max_linhas"]:
+        linhas.append(atual)
+    return linhas or [pecas]
+
+
+def _texto_ass(l: dict, leg: dict, cor_dest: str) -> str:
+    """O texto de um bloco já com as marcações de tamanho e cor por palavra."""
+    def limpa(t):
+        return t.replace("{", "(").replace("}", ")")
+
+    palavras = _palavras_do_bloco(l)
+    caixa = leg["caixa_alta"]
+    if not (leg.get("destaque") and len(palavras) > 1):
+        txt = l["texto"].upper() if caixa else l["texto"]
+        return "\\N".join(_wrap(limpa(txt), leg))
+
+    k = _destaque_idx(palavras)
+    base_tam, base_cor = leg["tam"], leg["cor"]
+    alvo_tam = leg.get("tam_destaque") or int(base_tam * 1.8)
+    pecas = []
+    for i, w in enumerate(palavras):
+        t = w["w"].upper() if caixa else w["w"]
+        grande = (i == k)
+        pecas.append((limpa(t), alvo_tam if grande else base_tam,
+                      cor_dest if grande else base_cor))
+
+    saida = []
+    for linha in _quebrar(pecas, leg):
+        partes = []
+        for txt, tam, cor in linha:
+            partes.append(f"{{\\fs{tam}\\1c{_c1(cor)}}}{txt}")
+        saida.append(" ".join(partes))
+    return "\\N".join(saida)
+
+
+def write_ass(linhas: list[dict], out: Path, est: dict | None = None,
+              preset: str | None = None, paleta: dict | None = None) -> Path:
     """Escreve o .ass e põe a fonte ao lado — o ffmpeg roda nessa pasta com fontsdir=.,
     assim nenhum caminho do Windows entra no filtro (dois-pontos e espaços dão dor de cabeça)."""
-    leg = spec(est)
+    leg = spec(est, preset)
+    # cor_destaque None = a cor da marca deste vídeo. É o que impede o preset de
+    # entregar o mesmo vídeo para dois clientes diferentes.
+    cor_dest = leg.get("cor_destaque") or (paleta or {}).get("primaria") or leg["cor"]
     L = ["[Script Info]", "ScriptType: v4.00+", f"PlayResX: {config.OUT_W}", f"PlayResY: {config.OUT_H}",
          "WrapStyle: 2", "ScaledBorderAndShadow: yes", "YCbCr Matrix: TV.709", "",
          "[V4+ Styles]",
@@ -210,9 +353,7 @@ def write_ass(linhas: list[dict], out: Path, est: dict | None = None) -> Path:
     for l in linhas:
         if not l["texto"].strip():
             continue
-        txt = l["texto"].upper() if leg["caixa_alta"] else l["texto"]
-        txt = "\\N".join(_wrap(txt, leg))
-        txt = txt.replace("{", "(").replace("}", ")")
+        txt = _texto_ass(l, leg, cor_dest)
         L.append(f"Dialogue: 0,{_tempo(l['t0'])},{_tempo(l['t1'])},Legenda,,0,0,0,,{txt}")
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     # a fonte vai junto do .ass: o ffmpeg roda nessa pasta com fontsdir=. e nenhum

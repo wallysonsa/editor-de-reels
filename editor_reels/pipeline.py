@@ -390,9 +390,15 @@ class Job:
             else:
                 pasta = work / "legenda"          # só o .ass e a fonte: o libass lê a pasta inteira
                 pasta.mkdir(exist_ok=True)
-                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass", self.est)
-                tam = captions.spec(self.est)["tam"]
-                self.log(f"Legenda: {len(doc['linhas'])} blocos em Montserrat Bold {tam}px.")
+                preset = captions.preset_nome(self.est, doc)
+                ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass", self.est,
+                                         preset=preset, paleta=self.plan.get("paleta"))
+                leg = captions.spec(self.est, preset)
+                nome = config.PRESETS_LEGENDA.get(preset, {}).get("nome", preset)
+                extra = (f", palavra destacada em {leg['tam_destaque']}px"
+                         if leg.get("destaque") else "")
+                self.log(f"Legenda {nome}: {len(doc['linhas'])} blocos em "
+                         f"{leg['familia']} {leg['tam']}px{extra}.")
         sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log, self.est)
         vin = None
         if self.est.get("vinheta"):

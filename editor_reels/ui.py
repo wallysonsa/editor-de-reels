@@ -12,7 +12,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 import arranque
 
 from . import (atualizacao, captions, config, conta, estilo, media, memory, pipeline, planner,
-               preview, tema, versao)
+               preview, previa_legenda, tema, versao)
 
 # Os nomes em maiúsculas que o arquivo inteiro usa, e o papel de cada um no tema.
 # Não são constantes de verdade: `_cores()` as relê quando a pessoa troca de tema
@@ -53,6 +53,9 @@ def _cores(nome: str | None = None) -> None:
 _cores()
 
 PREV_W, PREV_H = 212, 377      # previa do card, na proporcao 9:16
+# Miniatura do preset de legenda: a tira recortada, na mesma escala para os quatro.
+LEG_W = previa_legenda.LARGURA
+LEG_H = round(previa_legenda.ALTURA_FAIXA * LEG_W / config.OUT_W)
 SIDE_W = 212                   # lateral: só o caminho e o estilo, nada mais
 
 
@@ -399,6 +402,9 @@ class App(tk.Tk):
     def ver_aba(self, chave: str):
         """Mostra uma aba e marca qual é. Só uma fica no ar por vez."""
         self.aba = chave
+        if chave == "leg":
+            self._marcar_preset()
+            self._gerar_previas()
         for k, (lab, risco) in self.abas.items():
             atual = k == chave
             lab.config(fg=FG if atual else MUTED)
@@ -1099,6 +1105,7 @@ class App(tk.Tk):
         tk.Checkbutton(head, text="Legenda no vídeo", variable=self.var_leg, command=self._legenda_toggle,
                        bg=PANEL, fg=FG, selectcolor=CARD, activebackground=PANEL, activeforeground=FG,
                        bd=0, font=("Segoe UI", 9), highlightthickness=0).pack(side="right", padx=12)
+        self._montar_galeria(f)
         w = ttk.Frame(f, style="Panel.TFrame")
         w.pack(fill="both", expand=True)
         self.ltree = ttk.Treeview(w, columns=("t", "texto"), show="headings", selectmode="browse")
@@ -1111,6 +1118,119 @@ class App(tk.Tk):
         sb.pack(side="right", fill="y")
         self.ltree.bind("<Double-1>", self._edit_legenda)
         self.ltree.bind("<Return>", self._edit_legenda)
+
+    # ------------------------------------------------------------------ estilo da legenda
+    def _montar_galeria(self, pai):
+        """As quatro miniaturas de preset, lado a lado, animando em cima do material dela.
+
+        Legenda dinâmica é movimento: uma foto parada não mostra a troca do bloco
+        nem a palavra que incha, que é justamente o que se está escolhendo.
+        """
+        gal = ttk.Frame(pai, style="Panel.TFrame")
+        gal.pack(fill="x", pady=(0, 12))
+        ttk.Label(gal, text="ESTILO DA LEGENDA  ·  clique para usar neste vídeo",
+                  style="MutedP.TLabel").pack(anchor="w", pady=(0, 6))
+        linha = ttk.Frame(gal, style="Panel.TFrame")
+        linha.pack(fill="x")
+        self.leg_canvas, self.leg_quadros, self.leg_i, self.leg_rotulo = {}, {}, {}, {}
+        self._leg_anim = False
+        for nome, pr in config.PRESETS_LEGENDA.items():
+            col = ttk.Frame(linha, style="Panel.TFrame")
+            col.pack(side="left", padx=(0, 12))
+            cv = tk.Canvas(col, width=LEG_W, height=LEG_H, bg=CARD, bd=0,
+                           highlightthickness=2, highlightbackground=LINE, cursor="hand2")
+            cv.pack()
+            cv.create_text(LEG_W // 2, LEG_H // 2, text="gerando…", fill=MUTED,
+                           font=("Segoe UI", 9))
+            rot = ttk.Label(col, text=pr["nome"], style="MutedP.TLabel")
+            rot.pack(anchor="w", pady=(4, 0))
+            cv.bind("<Button-1>", lambda _e, n=nome: self._escolher_preset(n))
+            rot.bind("<Button-1>", lambda _e, n=nome: self._escolher_preset(n))
+            Dica(cv, pr.get("descricao", ""))
+            self.leg_canvas[nome] = cv
+            self.leg_rotulo[nome] = rot
+
+    def _preset_atual(self) -> str:
+        doc = captions.load(self.job.dir) if self.job else None
+        return captions.preset_nome(self.job.est if self.job else None, doc)
+
+    def _marcar_preset(self):
+        """Contorno no acento marca o escolhido — sem isso ninguém sabe qual está valendo."""
+        atual = self._preset_atual()
+        for nome, cv in getattr(self, "leg_canvas", {}).items():
+            cv.config(highlightbackground=ACC if nome == atual else LINE,
+                      highlightthickness=3 if nome == atual else 2)
+
+    def _gerar_previas(self):
+        """Renderiza as quatro tiras em segundo plano. Prévia é conforto: se falhar,
+        a miniatura avisa e o resto da janela continua igual."""
+        if not getattr(self, "leg_canvas", None) or getattr(self, "_leg_gerando", False):
+            return
+        self._leg_gerando = True
+        job = self.job
+        paleta = (job.plan or {}).get("paleta") if job else None
+        est = job.est if job else None
+        pasta = config.DATA_DIR / "previa-legenda"
+
+        def work():
+            for nome in list(config.PRESETS_LEGENDA):
+                try:
+                    qs = previa_legenda.gerar(pasta / nome, nome, job, paleta, est, largura=LEG_W)
+                except Exception:
+                    qs = []
+                self.q.put(("done", lambda n=nome, q=qs: self._set_previa(n, q)))
+            self.q.put(("done", lambda: setattr(self, "_leg_gerando", False)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _set_previa(self, nome: str, quadros: list):
+        cv = self.leg_canvas.get(nome)
+        if cv is None:
+            return
+        if not quadros:
+            cv.delete("all")
+            cv.create_text(LEG_W // 2, LEG_H // 2, text="prévia indisponível", fill=MUTED,
+                           font=("Segoe UI", 8))
+            return
+        self.leg_quadros[nome] = [tk.PhotoImage(file=str(q)) for q in quadros]
+        self.leg_i[nome] = 0
+        self._marcar_preset()
+        if not self._leg_anim:
+            self._leg_anim = True
+            self._animar_previas()
+
+    def _animar_previas(self):
+        """Troca o quadro das miniaturas. Reagenda SEMPRE: uma exceção aqui dentro
+        mataria a animação para sempre, do mesmo jeito que matava a bomba de eventos."""
+        try:
+            for nome, quadros in self.leg_quadros.items():
+                cv = self.leg_canvas.get(nome)
+                if not quadros or cv is None:
+                    continue
+                i = (self.leg_i.get(nome, 0) + 1) % len(quadros)
+                self.leg_i[nome] = i
+                cv.delete("all")
+                cv.create_image(LEG_W // 2, LEG_H // 2, image=quadros[i])
+        except Exception:
+            pass
+        self.after(int(1000 / previa_legenda.FPS), self._animar_previas)
+
+    def _escolher_preset(self, nome: str):
+        if not self.job or not self.job.tl:
+            messagebox.showinfo("Estilo da legenda",
+                                "Abra um trabalho e gere o plano primeiro.")
+            return
+        doc = self._legendas_doc()
+        if doc is None or doc.get("preset") == nome:
+            return
+        doc["preset"] = nome
+        captions.save(self.job.dir, doc)
+        # sem force: os blocos são refeitos com a cadência do preset, mas o texto
+        # que você corrigiu à mão continua onde estava
+        self._fill_legendas()
+        self.edits += 1
+        self._marcar_preset()
+        pr = config.PRESETS_LEGENDA[nome]
+        self.log(f"Estilo da legenda: {pr['nome']} — {pr.get('descricao', '')}")
 
     def _legendas_doc(self, force: bool = False):
         if not self.job or not self.job.tl:
@@ -1561,6 +1681,10 @@ class App(tk.Tk):
         self._fill_legendas()
         self._fill_info()
         self._paint_presets()
+        self._marcar_preset()
+        if self.aba == "leg":
+            # trabalho novo: as miniaturas têm de passar a mostrar ESTE material
+            self._gerar_previas()
         self._set_acao("render")
 
     # ------------------------------------------------------------------ prévia

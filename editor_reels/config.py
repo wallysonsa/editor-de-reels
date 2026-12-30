@@ -331,6 +331,72 @@ LEGENDA_DUR_MAX = 3.2            # duração máxima de um bloco
 LEGENDA_ANTES = 0.08             # entra um pouco antes da palavra
 LEGENDA_DEPOIS = 0.12            # e sai um pouco depois
 
+# ------------------------------------------------------------------ presets de legenda
+# Jeitos de escrever a legenda na tela. O estilo do vídeo (ESTILOS/TIPOS) continua
+# mandando no RITMO; o preset manda na APARÊNCIA, e são coisas independentes: dá
+# para pôr legenda dinâmica num vídeo de evento.
+#
+# Os números de "dinamica" saíram da medição de vídeos de referência (TikTok, 576p):
+# palavra destacada 1,6x a 1,9x maior que as vizinhas, caixa baixa, contorno fino,
+# bloco no meio da tela e não no rodapé, 3 a 4 palavras por bloco. Posição e cadência
+# não deram para medir com confiança naquele material -- foram ajustadas na prévia,
+# que é para isso que ela existe.
+#
+# "cor_destaque": None significa "use a cor da marca deste vídeo" (paleta.primaria).
+# É o que faz o mesmo preset não entregar dois vídeos iguais para clientes diferentes.
+PRESETS_LEGENDA = {
+    "classica": {
+        "nome": "Clássica",
+        "descricao": "branca no rodapé, com contorno. A de sempre.",
+        # tudo vazio: vale o PADRAO de captions.py
+    },
+    "dinamica": {
+        "nome": "Dinâmica",
+        "descricao": "palavra-chave grande e na cor da marca, no meio da tela.",
+        "tam": 56,
+        "destaque": True,            # liga a palavra ampliada dentro do bloco
+        "tam_destaque": 104,
+        "cor": "#FFFFFF",
+        "cor_destaque": None,        # None = cor da marca
+        "contorno": 2,
+        "sombra": 2,
+        "caixa_alta": False,
+        "margem_y": 700,             # do rodapé: põe o bloco no meio da tela
+        "margem_x": 70,
+        "max_chars": 20,
+        "max_linhas": 2,
+        "max_palavras": 4,
+        "gap": 0.30,
+        "dur_max": 2.0,
+    },
+    "limpa": {
+        "nome": "Limpa",
+        "descricao": "uma linha pequena, sem contorno e sem destaque.",
+        "tam": 46,
+        "cor": "#FFFFFF",
+        "contorno": 0,
+        "sombra": 2,
+        "caixa_alta": False,
+        "margem_y": 660,
+        "max_chars": 28,
+        "max_linhas": 1,
+        "max_palavras": 5,
+        "gap": 0.35,
+        "dur_max": 2.6,
+    },
+    "documentario": {
+        "nome": "Documentário",
+        "descricao": "menor e mais acima, fora dos botões do Instagram.",
+        # os mesmos números que o acabamento de evento já usava
+        "tam": 58, "margem_y": 445, "margem_x": 90, "contorno": 7, "sombra": 0,
+        "max_chars": 22, "max_palavras": 5, "gap": 0.40, "depois": 0.28, "dur_max": 3.6,
+    },
+}
+PRESET_LEGENDA_PADRAO = "classica"
+
+# Frase de exemplo da prévia, quando o trabalho ainda não tem legenda nenhuma.
+PREVIA_FRASE = "esse é o resultado que você procura"
+
 # ------------------------------------------------------------------ cores dos cards
 # Temas prontos do seletor de cores (aba Cards). O primeiro valor é a cor
 # principal (pílulas, títulos em destaque, selos), o segundo fecha o gradiente.

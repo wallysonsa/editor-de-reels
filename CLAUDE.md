@@ -37,7 +37,7 @@ só `config` e seus pares diretos.
 | `audio.py` | envelope RMS, efeitos sonoros gerados em código (whoosh/tick/rise) |
 | `planner.py` | **o único ponto que fala com o Claude**: prompt, chamada, validação e `plan_offline` |
 | `timeline.py` | o plano vira linha do tempo: cortes, zoom, B-roll, câmera lenta |
-| `captions.py` | quebra da legenda em blocos sincronizados |
+| `captions.py` | quebra da legenda em blocos sincronizados e escreve o `.ass`, com **presets** e palavra destacada |
 | `render.py` | monta e executa os grafos do ffmpeg: vídeo **em lotes**, áudio numa passada |
 | `vinheta.py` | fecho com a logo (depende de `logo.png` do usuário) |
 | `estilo.py` | resolve/guarda a escolha dos botões |
@@ -57,6 +57,27 @@ O plano é gravado **duas vezes** quando nasce: `plano.json` (que a revisão edi
 compara os dois e `memory.aprender` guarda a diferença em `dados/licoes.json`. É daí
 que saem `corta_abertura`, `card_rejeitado`, `pos_preferida` e `resumo_para_prompt`,
 que o `plan_offline` e o prompt do Claude consultam no vídeo seguinte.
+
+## Presets de legenda
+
+`config.PRESETS_LEGENDA` — a APARÊNCIA da legenda, independente do ritmo e do
+acabamento: dá para pôr legenda dinâmica num vídeo de evento. O preset escolhido fica
+em `legendas.json` → `preset`, por trabalho, e entra na assinatura, então trocar de
+preset refaz os blocos sem perder o texto corrigido à mão.
+
+- **`"cor_destaque": None` significa "a cor da marca deste vídeo"** (`paleta.primaria`).
+  É o que impede um preset de entregar o mesmo vídeo para dois clientes — a régua 2.
+- **A palavra destacada sai do tempo de fala, não de uma lista.** `_destaque_idx` mede
+  segundos por letra: quem fala segura o que quer enfatizar. Sem tempo (texto corrigido
+  à mão), vale a palavra mais comprida que não seja artigo ou preposição.
+- **`texto` manda sobre `palavras`.** Corrigir a legenda muda `texto` e não mexe em
+  `palavras`; usar a lista velha escreveria o texto ANTIGO na tela e jogaria a correção
+  fora sem avisar. `_palavras_do_bloco` compara os dois e, quando não batem, parte do
+  texto corrigido.
+- **A quebra de linha conta largura, não caractere.** Com dois tamanhos no mesmo bloco,
+  contar caractere mente: uma palavra em 104 px ocupa quase o dobro de uma em 56 px.
+- A prévia recorta uma faixa de altura **fixa** (`previa_legenda.ALTURA_FAIXA`) para os
+  quatro presets: tira de altura diferente faz comparar moldura em vez de legenda.
 
 ## Estilos de vídeo
 
