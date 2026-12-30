@@ -102,6 +102,35 @@ ESTILOS = {
         "card_out": 0.15,
         "dur_max": 45.0,
     },
+    # Medido nos Reels de referência que o usuário subiu (três verticais, 137 s somados,
+    # 41 planos). O que dava para medir naquele material, e deu:
+    #
+    #   plano          mediana 2,34 s · p25 1,54 s · p75 3,60 s  (o programa fazia 3 a 4 s)
+    #   silêncio       0,7 s em 137 s de vídeo, o maior com 0,41 s — ou seja, pausa
+    #                  nenhuma sobrevive ao corte
+    #   zoom           em quase todo plano, com o sentido ALTERNANDO (7 push / 8 pull
+    #                  num deles, 4 / 7 noutro), ~8 a 11% ao longo do plano
+    #
+    # Não dava para medir ali: a cadência da legenda e a posição dela — os vídeos têm
+    # marca d'água do TikTok e um é gravação de tela. Esses dois saem do preset de
+    # legenda, que se vê na prévia.
+    #
+    # É um RITMO, não um acabamento: combina com Produto ou com Evento, e não crava
+    # duração — quem corta assim já entrega curto, e cortar fala no meio para caber
+    # num tempo é o que não se faz.
+    "cortado": {
+        "nome": "Corte rápido",
+        "gap_cut": 0.10,
+        "gap_keep_before": 0.03,
+        "gap_keep_after": 0.04,
+        "min_zoom_switch": 0.5,
+        "broll_cada": (1.6, 2.6),
+        "zoom_fala": 1.10,
+        "preset_legenda": "dinamica",
+        "card_in": 0.18,
+        "card_out": 0.14,
+        "dur_max": None,
+    },
 }
 DUR_FOLGA = 1.0       # a duração final fica pelo menos isso abaixo do limite
 

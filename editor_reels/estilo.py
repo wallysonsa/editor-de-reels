@@ -17,10 +17,15 @@ OPCOES = [
     ("mudo", "Sem áudio", "só o corte: clipes curtos com zoom e transição, sem som, sem "
                           "legenda, sem cartela e sem logo — a trilha você põe no CapCut"),
     ("dinamico", "Dinâmico até 45 s", "ritmo rápido, no máximo 45 segundos"),
+    ("cortado", "Corte rápido", "cadência medida nos Reels de referência: plano de ~2 s, "
+                                "pausa nenhuma sobrevive, zoom alternando — já vem com a "
+                                "legenda dinâmica"),
 ]
 
-# Os três acabamentos se excluem entre si; o ritmo (dinâmico) soma com qualquer um.
+# Os três acabamentos se excluem entre si; o ritmo soma com qualquer um deles.
 TIPOS = ("produto", "evento", "mudo")
+# Os ritmos também se excluem entre si: nenhum marcado = "padrao".
+RITMOS = ("dinamico", "cortado")
 
 
 # O que vale quando nem o ritmo nem o tipo dizem nada. Assim o resto do programa
@@ -38,6 +43,8 @@ PADROES = {
     "sem_audio": False,           # entrega sem trilha
     "transicao": 0.0,             # dissolve entre clipes (só no compilado)
     "zoom": None,                 # push-in / pull-out de cada clipe
+    "zoom_fala": 1.08,            # quanto o enquadramento fecha ao trocar, no take em câmera
+    "preset_legenda": None,       # preset que este ritmo sugere (o usuário ainda manda)
     "clipe_dur": None,            # (mín., máx.) de cada clipe na montagem rápida
 }
 
@@ -45,12 +52,12 @@ PADROES = {
 def resolver(selecao) -> dict:
     """Combinação marcada -> parâmetros efetivos. Dinâmico soma com Produto ou Evento.
 
-    Três camadas, nesta ordem: os padrões acima, o RITMO (padrão / dinâmico até 45 s)
-    e o TIPO (produto / evento). O tipo entra por cima porque é ele que define o
+    Três camadas, nesta ordem: os padrões acima, o RITMO (padrão / dinâmico / corte
+    rápido) e o TIPO (produto / evento). O tipo entra por cima porque é ele que define o
     acabamento; só o limite de duração continua sendo do ritmo.
     """
     sel = [s for s, _, _ in OPCOES if s in set(selecao or [])]
-    rid = "dinamico" if "dinamico" in sel else "padrao"
+    rid = next((r for r in RITMOS if r in sel), "padrao")
     tipo = next((t for t in TIPOS if t in sel), "produto")
     base = {**PADROES, **config.ESTILOS[rid]}
     dur_max = base.get("dur_max")

@@ -92,7 +92,13 @@ def gerar(destino: Path, preset: str, job=None, paleta: dict | None = None,
     Devolve [] (sem estourar) quando falta ffmpeg ou a fonte: prévia é conforto,
     não pode derrubar a janela de quem só quer renderizar o vídeo.
     """
-    destino = Path(destino)
+    destino = Path(destino).resolve()
+    # A prévia apaga a própria pasta para regerar. Um erro de chamada não pode virar
+    # um rmtree em pasta de trabalho: como em pipeline.delete_job, confere antes que
+    # o caminho fica mesmo dentro de dados/.
+    raiz = config.DATA_DIR.resolve()
+    if destino == raiz or raiz not in destino.parents:
+        raise ValueError(f"prévia fora da pasta de dados: {destino}")
     if destino.exists():
         shutil.rmtree(destino, ignore_errors=True)
     destino.mkdir(parents=True, exist_ok=True)

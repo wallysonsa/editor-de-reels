@@ -140,5 +140,24 @@ def salvar(nome: str) -> str:
     return nome
 
 
+# ------------------------------------------------------------------ outras preferências
+# Moram no mesmo arquivo do tema: é uma preferência de máquina, como ele.
+def pref(chave: str, padrao=None):
+    try:
+        return json.loads(ARQ.read_text(encoding="utf-8")).get(chave, padrao)
+    except Exception:
+        return padrao
+
+
+def gravar_pref(chave: str, valor) -> None:
+    try:
+        prefs = json.loads(ARQ.read_text(encoding="utf-8"))
+    except Exception:
+        prefs = {}
+    prefs[chave] = valor
+    ARQ.parent.mkdir(parents=True, exist_ok=True)
+    ARQ.write_text(json.dumps(prefs, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
 def cores(nome: str | None = None) -> dict[str, str]:
     return dict(TEMAS[nome or atual()])

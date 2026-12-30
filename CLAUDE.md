@@ -40,7 +40,8 @@ só `config` e seus pares diretos.
 | `captions.py` | quebra da legenda em blocos sincronizados e escreve o `.ass`, com **presets** e palavra destacada |
 | `render.py` | monta e executa os grafos do ffmpeg: vídeo **em lotes**, áudio numa passada |
 | `vinheta.py` | fecho com a logo (depende de `logo.png` do usuário) |
-| `estilo.py` | resolve/guarda a escolha dos botões |
+| `estilo.py` | resolve/guarda a escolha dos botões (acabamento × ritmo) |
+| `erro.py` | relatório de erro: monta, **anonimiza** e manda |
 | `pipeline.py` | orquestra as etapas de um trabalho (`Job`) |
 | `ui.py` | a janela inteira (1.744 linhas — o maior arquivo) |
 | `memory.py` | memória aprendida: marcas, copy, paletas e as **lições** do seu ajuste (fica fora do Git) |
@@ -83,7 +84,10 @@ preset refaz os blocos sem perder o texto corrigido à mão.
 
 Duas dimensões independentes, que o usuário combina nos botões:
 
-- **ritmo** (`config.ESTILOS`): `padrao` · `dinamico` (até 45 s) — decide a cadência.
+- **ritmo** (`config.ESTILOS`): `padrao` · `dinamico` (até 45 s) · `cortado` — decide a
+  cadência. Os ritmos se excluem entre si (`estilo.RITMOS`); `cortado` traz a medição
+  dos Reels de referência e sugere um preset de legenda (`preset_legenda`), que a
+  escolha na aba Legendas continua podendo trocar.
 - **acabamento** (`config.TIPOS`): `produto` · `evento` · `mudo` — entra por cima do
   ritmo (menos o limite de duração).
 
@@ -121,6 +125,38 @@ o usuário já pediu: tutorial, depoimento, oferta.
 Commits em português, no imperativo, descrevendo o efeito para quem usa — e quando
 subirem versão, com o número entre parênteses:
 `Atualização enxerga a camada já baixada (1.0.15)`.
+
+## As duas caras da janela
+
+A mesma máquina de estado, dois rostos. **Modo simples** (o padrão de quem instala) são
+três cartões — pasta, tipo, criar — e nada mais; **modo completo** é a janela de sempre,
+com a lateral e as abas. Quem decide o que o programa faz continua sendo `self.acao` e
+`ACOES`: o modo simples só **mostra** esse estado e chama os mesmos métodos. Duas máquinas
+de estado para o mesmo fluxo seria o jeito garantido de uma discordar da outra.
+
+- Os dois modos leem os **mesmos** `var_est`: trocar de modo não perde escolha nenhuma.
+- No modo simples o botão do rodapé sai do ar. Dois botões iguais disputando a mesma
+  tarefa é exatamente o que a tela veio desfazer — o mesmo motivo pelo qual a tela de
+  começo já fazia do cartão inteiro o alvo do clique.
+- Reabrir um trabalho tem de existir nos dois: é no simples que a pessoa menos sabe se
+  virar sem isso. `_pintar_recentes` desenha a lista nas duas telas.
+
+## Relatar um problema
+
+`erro.py` monta o relatório e **o anonimiza antes de ele aparecer na tela**. O registro
+está cheio de nome de pasta e de arquivo do cliente, e isso é material de quem usa.
+
+- **Caminho tem espaço.** `Documents\Infinity Labs - ProNutri` é o caso comum. Um padrão
+  que pare no primeiro espaço cobre `...\Infinity` e deixa `Labs - ProNutri` na tela —
+  ou seja, deixa passar justamente o nome do cliente. O padrão vai até o fim da linha e
+  engole o que vier junto; perder um pedaço de frase é barato, vazar cliente não é.
+- **Caminho do próprio programa fica.** É ele que diz em que linha quebrou. Só o nome de
+  usuário do Windows sai, e com borda de palavra — "User" mora dentro de "Users".
+- **A extensão fica, o nome não.** "não abri um .mov" e "não abri um .mp4" são bugs
+  diferentes.
+- **Nada sai sozinho.** A tela mostra o texto final, editável, e quem aperta enviar é a
+  pessoa. Para onde vai fica em `dados/suporte.json`, fora do Git: e-mail cravado em
+  repositório público vira alvo de robô de spam em dias.
 
 ## Convenções
 
@@ -170,6 +206,9 @@ subirem versão, com o número entre parênteses:
   — por isso devolver uma frase cancela a regra do começo dela (`devolvida`), para sempre.
 - **Aprender nunca pode impedir o vídeo de sair.** A chamada em `render()` vive num
   `try`; se a memória estiver corrompida, o vídeo renderiza e o Registro avisa.
+- **`rmtree` confere a raiz antes.** `pipeline.delete_job` e `previa_legenda.gerar`
+  apagam pasta; os dois checam que o caminho cai mesmo dentro de `trabalhos/` ou de
+  `dados/`. Um erro de chamada não pode virar um apagão na pasta errada.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.
 - Só recursos gratuitos e locais — nada de serviço pago de geração.

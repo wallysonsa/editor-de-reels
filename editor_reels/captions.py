@@ -39,6 +39,9 @@ def preset_nome(est: dict | None = None, doc: dict | None = None) -> str:
     """Qual preset vale: o que você escolheu no trabalho, senão o do estilo do vídeo."""
     if doc and doc.get("preset") in config.PRESETS_LEGENDA:
         return doc["preset"]
+    # o ritmo pode sugerir um; a escolha na aba Legendas continua mandando nele
+    if (est or {}).get("preset_legenda") in config.PRESETS_LEGENDA:
+        return est["preset_legenda"]
     if (est or {}).get("doc"):
         return "documentario"
     return config.PRESET_LEGENDA_PADRAO

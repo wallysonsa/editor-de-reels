@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.26",
+  "codigo": "1.0.27",
   "runtime_minimo": "1.0.0",
-  "notas": "Estilo de legenda, com prévia. A aba Legendas ganhou quatro miniaturas no topo — Clássica, Dinâmica, Limpa e Documentário — que rodam três segundos de legenda por cima do SEU material, não de um exemplo. Clique numa para usar no vídeo. A Dinâmica é a novidade de verdade: ela amplia a palavra-chave do bloco e a pinta na cor da marca, como nos Reels que você mandou de referência. Quem escolhe a palavra é o tempo que você gastou falando ela — quem fala segura o que quer enfatizar. Corrigir o texto da legenda à mão continua valendo: o texto corrigido manda, e o destaque se ajusta a ele."
+  "notas": "Três novidades. A primeira: o programa abre numa tela de três passos — escolher os vídeos, dizer que vídeo é esse, criar. Sem aba nenhuma, sem palavra de editor: “Mostrar um produto”, “Contar um dia”, “Só as imagens”. Quem quiser conferir os cortes, os textos e as legendas antes clica em “Quero conferir antes” e volta à tela de sempre, que continua inteira. A segunda: um ritmo novo, o Corte rápido, medido nos Reels de referência — plano de uns dois segundos, pausa nenhuma sobrevive e o zoom alterna de sentido; ele já vem com a legenda dinâmica ligada. A terceira: quando algo dá errado, aparece um botão de contar o que aconteceu. A tela mostra o relatório inteiro antes de sair, e os nomes das suas pastas e dos seus arquivos já vêm trocados por “<arquivo .mp4>”: o nome do seu cliente não sai da sua máquina."
 }

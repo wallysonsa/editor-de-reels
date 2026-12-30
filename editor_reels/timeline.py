@@ -105,12 +105,14 @@ def build(an: dict, plan: dict, clips_info: dict, est: dict | None = None,
         if t["tipo"] == "fala":
             zs, last_z = [], None
             for s, e in iv:
+                # quanto o enquadramento fecha é do ritmo: o corte rápido fecha mais
+                zf = float(est.get("zoom_fala") or 1.08)
                 if last_z is None:
-                    z = 1.0 if not zoom_flag else 1.08
+                    z = 1.0 if not zoom_flag else zf
                 elif e - s < est["min_zoom_switch"]:
                     z = last_z
                 else:
-                    z = 1.08 if last_z == 1.0 else 1.0
+                    z = zf if last_z == 1.0 else 1.0
                 zs.append(z)
                 last_z = z
             zoom_flag = (last_z == 1.0)

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import queue
+import webbrowser
 import threading
 import time
 import tkinter as tk
@@ -11,7 +12,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 
 import arranque
 
-from . import (atualizacao, captions, config, conta, estilo, media, memory, pipeline, planner,
+from . import (atualizacao, captions, config, conta, erro, estilo, media, memory, pipeline, planner,
                preview, previa_legenda, tema, versao)
 
 # Os nomes em maiúsculas que o arquivo inteiro usa, e o papel de cada um no tema.
@@ -145,6 +146,17 @@ def quando(ts: float) -> str:
 
 class App(tk.Tk):
     # o botão principal do rodapé: estado -> (rótulo, método)
+    # O que cada acabamento é, sem palavra de editor. Quem usa isto é lojista: "acabamento
+    # documentário" e "B-roll" não dizem nada para ele, "um vídeo do seu evento" diz.
+    SIMPLES_TIPOS = (
+        ("produto", "Mostrar um produto",
+         "Você fala do produto na câmera. Sai com legenda, cortes limpos e textos na tela."),
+        ("evento", "Contar um dia",
+         "Evento, inauguração, ação social, bastidor. Sai mais calmo, com a sua logo no fim."),
+        ("mudo", "Só as imagens",
+         "Ninguém fala. Sai só o corte, sem som e sem legenda — a música você põe depois."),
+    )
+
     ACOES = {"pasta": ("Escolher pasta…", "choose"),
              "analisar": ("Analisar e planejar", "run_plan"),
              "render": ("Renderizar", "run_render"),
@@ -158,6 +170,10 @@ class App(tk.Tk):
         self._geometria_que_cabe()
         self.configure(bg=BG)
         self.q: queue.Queue = queue.Queue()
+        # Modo simples: a tela de três passos. É o padrão de quem abre o programa pela
+        # primeira vez — as abas de revisão só fazem sentido para quem já sabe o que
+        # revisar, e para o resto elas são quatro motivos de não clicar em nada.
+        self.simples = bool(tema.pref("modo_simples", True))
         self.job: pipeline.Job | None = None
         self.folder: Path | None = None
         self.edits = 0
@@ -172,6 +188,7 @@ class App(tk.Tk):
         self._rotulo_upd = "Checar atualizações"
         self.aba = "seq"
         self.var_tema = tk.StringVar(value=tema.atual())
+        self.var_simples = tk.BooleanVar(value=self.simples)
         self.preview = preview.PreviewEngine()
         self._img = None
         self._arr = None                 # arrasto em curso na prévia: (x, y) de onde pegou
@@ -251,10 +268,10 @@ class App(tk.Tk):
 
         body = ttk.Frame(self, padding=(22, 0, 22, 0))
         body.pack(fill="both", expand=True)
-        lado = ttk.Frame(body, style="Panel.TFrame", padding=(16, 16, 16, 12), width=SIDE_W)
-        lado.pack(side="left", fill="y")
-        lado.pack_propagate(False)
-        self._build_side(lado)
+        self.lado = ttk.Frame(body, style="Panel.TFrame", padding=(16, 16, 16, 12), width=SIDE_W)
+        self.lado.pack(side="left", fill="y")
+        self.lado.pack_propagate(False)
+        self._build_side(self.lado)
 
         self.right = ttk.Frame(body, padding=(16, 0, 0, 0))
         self.right.pack(side="left", fill="both", expand=True)
@@ -270,9 +287,226 @@ class App(tk.Tk):
         self.ver_aba("seq")
 
         self._build_vazio(self.right)
+        self._build_simples(self.right)
         self._build_rodape()
         self._mostrar(False)
         self._set_acao("pasta")
+        if self.simples:
+            self._aplicar_modo()
+
+    # ------------------------------------------------------------------ modo simples
+    def _build_simples(self, parent):
+        """Os três passos, grandes, um debaixo do outro.
+
+        Não é outra máquina de estado: é outra CARA da mesma. Quem decide o que o
+        programa faz continua sendo `self.acao` e o botão do rodapé — aqui os passos
+        só mostram onde se está e chamam os mesmos métodos. Duas máquinas de estado
+        para o mesmo fluxo seria o jeito garantido de uma discordar da outra.
+        """
+        self.simp = ttk.Frame(parent, style="Panel.TFrame", padding=(4, 8))
+        self.simp_cards = {}
+
+        # ---- 1. a pasta
+        c1, self.s_t1, self.s_d1 = self._cartao_simples(
+            "1", "Escolher os vídeos", "Ponha todos os vídeos numa pasta só e escolha ela aqui.",
+            self.choose)
+        self.s_a1 = tk.Label(c1, text="Clique aqui para escolher a pasta", bg=CARD, fg=ACC_TXT,
+                             font=("Segoe UI Semibold", 9), cursor="hand2")
+        self.s_a1.pack(anchor="w", padx=(44, 0), pady=(0, 12))
+        self.s_a1.bind("<Button-1>", lambda _e: self.choose())
+        # ---- 2. o tipo
+        c2, self.s_t2, self.s_d2 = self._cartao_simples(
+            "2", "Que vídeo é esse?", "", None)
+        self.s_tipos = {}
+        linha = ttk.Frame(c2, style="Card.TFrame")
+        linha.pack(fill="x", padx=(44, 16), pady=(0, 14))
+        for chave, nome, ajuda in self.SIMPLES_TIPOS:
+            b = tk.Frame(linha, bg=CARD, highlightthickness=2, highlightbackground=LINE,
+                         cursor="hand2")
+            b.pack(side="left", fill="both", expand=True, padx=(0, 8))
+            t = tk.Label(b, text=nome, bg=CARD, fg=FG, font=("Segoe UI Semibold", 10),
+                         cursor="hand2")
+            t.pack(anchor="w", padx=12, pady=(10, 2))
+            d = tk.Label(b, text=ajuda, bg=CARD, fg=MUTED, font=("Segoe UI", 8),
+                         wraplength=190, justify="left", cursor="hand2")
+            d.pack(anchor="w", padx=12, pady=(0, 10))
+            for w in (b, t, d):
+                w.bind("<Button-1>", lambda _e, k=chave: self._simples_tipo(k))
+            self.s_tipos[chave] = (b, t, d)
+        self.var_rapido = tk.BooleanVar(value=False)
+        self.cb_rapido = tk.Checkbutton(
+            c2, text="Corte rápido  ·  planos curtos e legenda grande, como nos Reels que "
+                     "prendem até o fim", variable=self.var_rapido, command=self._simples_rapido,
+            bg=CARD, fg=FG, selectcolor=PANEL, activebackground=CARD, activeforeground=FG,
+            bd=0, font=("Segoe UI", 9), anchor="w", highlightthickness=0, cursor="hand2")
+        self.cb_rapido.pack(fill="x", padx=(44, 16), pady=(0, 14))
+
+        # ---- 3. criar
+        c3, self.s_t3, self.s_d3 = self._cartao_simples(
+            "3", "Criar o vídeo", "Pode demorar alguns minutos. Dá para deixar rodando.",
+            self._acao)
+        self.btn_simples = ttk.Button(c3, text="Criar o vídeo", style="Accent.TButton",
+                                      command=self._acao, width=22)
+        self.btn_simples.pack(anchor="w", padx=(44, 0), pady=(0, 16))
+
+        # ---- o resultado
+        self.s_fim = tk.Frame(self.simp, bg=CARD, highlightthickness=1,
+                              highlightbackground=OK)
+        self.s_fim_t = tk.Label(self.s_fim, text="O seu vídeo está pronto", bg=CARD, fg=OK,
+                                font=("Segoe UI Semibold", 13))
+        self.s_fim_t.pack(anchor="w", padx=16, pady=(14, 2))
+        self.s_fim_d = tk.Label(self.s_fim, text="", bg=CARD, fg=MUTED, font=("Segoe UI", 9),
+                                wraplength=520, justify="left")
+        self.s_fim_d.pack(anchor="w", padx=16, pady=(0, 10))
+        bf = ttk.Frame(self.s_fim, style="Card.TFrame")
+        bf.pack(anchor="w", padx=16, pady=(0, 14))
+        ttk.Button(bf, text="▶  Ver o vídeo", style="Accent.TButton",
+                   command=self.play).pack(side="left")
+        ttk.Button(bf, text="Abrir a pasta", style="Ghost.TButton",
+                   command=self.open_out).pack(side="left", padx=8)
+        ttk.Button(bf, text="Fazer outro", style="Ghost.TButton",
+                   command=self.voltar_projetos).pack(side="left")
+
+        # ---- continuar um trabalho, no espaço que sobra
+        self.cx_rec_s = ttk.Frame(self.simp, style="Panel.TFrame")
+        self.cx_rec_s.pack(fill="both", expand=True, pady=(8, 0))
+        ttk.Label(self.cx_rec_s, text="OU CONTINUAR UM TRABALHO",
+                  style="MutedP.TLabel").pack(anchor="w", pady=(6, 6))
+        self.lista_rec_s = ttk.Frame(self.cx_rec_s, style="Panel.TFrame")
+        self.lista_rec_s.pack(fill="both", expand=True)
+
+        # ---- o pé: por onde se vai para o modo completo
+        pe = ttk.Frame(self.simp, style="Panel.TFrame")
+        pe.pack(side="bottom", fill="x", pady=(10, 0))
+        self.lbl_modo = tk.Label(pe, text="Quero conferir antes  ·  ver os cortes, os textos e "
+                                          "as legendas", bg=PANEL, fg=ACC_TXT,
+                                 font=("Segoe UI", 9), cursor="hand2")
+        self.lbl_modo.pack(anchor="w")
+        self.lbl_modo.bind("<Button-1>", lambda _e: self.trocar_modo())
+
+    def _cartao_simples(self, num: str, titulo: str, ajuda: str, acao):
+        """Um passo: número grande, título, uma linha de explicação."""
+        c = tk.Frame(self.simp, bg=CARD, highlightthickness=1, highlightbackground=LINE)
+        c.pack(fill="x", pady=(0, 10))
+        topo = tk.Frame(c, bg=CARD)
+        topo.pack(fill="x")
+        tk.Label(topo, text=num, bg=CARD, fg=ACC_TXT,
+                 font=("Segoe UI Semibold", 20), width=2).pack(side="left", padx=(12, 0),
+                                                               pady=(12, 0))
+        col = tk.Frame(topo, bg=CARD)
+        col.pack(side="left", fill="x", expand=True, pady=(12, 0))
+        t = tk.Label(col, text=titulo, bg=CARD, fg=FG, font=("Segoe UI Semibold", 12),
+                     anchor="w")
+        t.pack(fill="x")
+        d = tk.Label(col, text=ajuda, bg=CARD, fg=MUTED, font=("Segoe UI", 9),
+                     wraplength=520, justify="left", anchor="w")
+        d.pack(fill="x", pady=(1, 12))
+        if acao is not None:
+            for w in (c, topo, col, t, d):
+                w.config(cursor="hand2")
+                w.bind("<Button-1>", lambda _e: acao())
+        return c, t, d
+
+    # ------------------------------------------------------------------ escolhas simples
+    def _simples_tipo(self, chave: str):
+        if self.ocupado:
+            return
+        self.var_est[chave].set(True)
+        self._estilo_click(chave)
+        self._simples_pintar()
+
+    def _simples_rapido(self):
+        if self.ocupado:
+            self.var_rapido.set(not self.var_rapido.get())
+            return
+        self.var_est["cortado"].set(self.var_rapido.get())
+        self._estilo_click("cortado")
+        self._simples_pintar()
+
+    def _simples_pintar(self):
+        """O que está marcado, com borda no acento. Lê os MESMOS var_est do modo completo."""
+        for chave, (b, t, d) in getattr(self, "s_tipos", {}).items():
+            on = self.var_est[chave].get()
+            b.config(highlightbackground=ACC if on else LINE, highlightthickness=2 if on else 1,
+                     bg=SEL if on else CARD)
+            for w in (t, d):
+                w.config(bg=SEL if on else CARD)
+            t.config(fg=FG)
+        if hasattr(self, "var_rapido"):
+            self.var_rapido.set(self.var_est["cortado"].get())
+            # "Só as imagens" não tem legenda nenhuma: oferecer um corte que promete
+            # "legenda grande" ali seria prometer o que não vai sair
+            mudo = self.var_est["mudo"].get()
+            self.cb_rapido.config(state="disabled" if mudo else "normal",
+                                  fg=OFF if mudo else FG)
+
+    # ------------------------------------------------------------------ a cara do estado
+    def _simples_estado(self):
+        """Põe nos três cartões o que o estado atual quer dizer, em português de gente."""
+        if not getattr(self, "simp", None):
+            return
+        self.s_t1.config(text=f"Vídeos: {self.folder.name}" if self.folder
+                         else "Escolher os vídeos")
+        self.s_d1.config(text="Clique para trocar de pasta." if self.folder
+                         else "Ponha todos os vídeos numa pasta só e escolha ela aqui.")
+        self.s_a1.config(text="Clique aqui para trocar de pasta" if self.folder
+                         else "Clique aqui para escolher a pasta")
+        self._simples_pintar()
+        pronto = bool(self.job and getattr(self.job, "out", None)
+                      and Path(self.job.out).exists()) if self.job else False
+        rot, _ = self.ACOES[self.acao]
+        if self.acao == "pasta":
+            self.s_t3.config(text="Criar o vídeo")
+            self.s_d3.config(text="Escolha a pasta ali em cima para começar.")
+            self.btn_simples.config(text="Criar o vídeo", state="disabled")
+        elif self.acao in ("analisar", "render"):
+            self.s_t3.config(text="Criar o vídeo")
+            self.s_d3.config(text="Pode demorar alguns minutos. Dá para deixar rodando e ir "
+                                  "fazer outra coisa." if not self.ocupado
+                             else "Trabalhando… o quanto falta está no rodapé.")
+            self.btn_simples.config(text="Criar o vídeo",
+                                    state="disabled" if self.ocupado else "normal")
+        else:
+            self.s_t3.config(text="Pronto")
+            self.s_d3.config(text="O vídeo saiu.")
+            self.btn_simples.config(text=rot, state="disabled" if self.ocupado else "normal")
+        if self.acao == "ver" and not self.ocupado:
+            self.s_fim.pack(fill="x", pady=(4, 0), before=self.cx_rec_s)
+            nome = Path(self.job.out).name if (self.job and getattr(self.job, "out", None)) else ""
+            self.s_fim_d.config(text=f"{nome}  ·  está na pasta do trabalho. A música você põe "
+                                     "no CapCut, como sempre." if nome else "")
+        else:
+            self.s_fim.pack_forget()
+
+    # ------------------------------------------------------------------ trocar de modo
+    def trocar_modo(self):
+        if self.ocupado:
+            self.var_simples.set(self.simples)   # o menu já tinha virado; desvira
+            return
+        self.simples = not self.simples
+        self.var_simples.set(self.simples)
+        tema.gravar_pref("modo_simples", self.simples)
+        self._aplicar_modo()
+
+    def _aplicar_modo(self):
+        """Mostra uma das duas caras. O estado por baixo é o mesmo nas duas."""
+        if self.simples:
+            self.lado.pack_forget()
+            self.vazio.pack_forget()
+            self.faixa.pack_forget()
+            self.area.pack_forget()
+            self.simp.pack(fill="both", expand=True)
+            # o botão do rodapé sai: no modo simples quem age é o cartão 3, e dois
+            # botões iguais disputando a mesma tarefa é o que esta tela veio desfazer
+            self.btn_acao.pack_forget()
+            self.lbl_modo.config(text="Quero conferir antes  ·  ver os cortes, os textos e "
+                                      "as legendas")
+            self._simples_estado()
+        else:
+            self.simp.pack_forget()
+            self.btn_acao.pack(side="right", padx=(22, 0))
+            self.lado.pack(side="left", fill="y", before=self.right)
+            self._mostrar(bool(self.job and self.job.tl))
 
     # ------------------------------------------------------------------ topo
     def _build_topo(self):
@@ -318,6 +552,11 @@ class App(tk.Tk):
                                       state="disabled" if self.ocupado else "normal",
                                       selectcolor=FG)
         m.add_cascade(label="Aparência", menu=aparencia)
+        m.add_separator()
+        m.add_checkbutton(label="Modo simples", variable=self.var_simples,
+                          command=self.trocar_modo, selectcolor=FG,
+                          state="disabled" if self.ocupado else "normal")
+        m.add_command(label="Relatar um problema…", command=lambda: self.relatar_erro())
         try:
             m.tk_popup(self.btn_cfg.winfo_rootx(),
                        self.btn_cfg.winfo_rooty() + self.btn_cfg.winfo_height() + 2)
@@ -463,6 +702,13 @@ class App(tk.Tk):
 
     def _mostrar(self, com_trabalho: bool):
         """Troca o centro da janela entre o conteúdo editável e a tela de começo."""
+        if getattr(self, "simples", False):
+            # no modo simples quem manda na tela é _aplicar_modo; empacotar aqui faria
+            # as duas caras aparecerem juntas
+            self._simples_estado()
+            if not com_trabalho:
+                self._refresh_recent()
+            return
         if com_trabalho:
             self.vazio.pack_forget()
             self.faixa.pack(fill="x", pady=(0, 10))
@@ -511,6 +757,7 @@ class App(tk.Tk):
         self.acao = nome
         self.btn_acao.config(text=self.ACOES[nome][0],
                              state="disabled" if self.ocupado else "normal")
+        self._simples_estado()
 
     def _acao(self):
         getattr(self, self.ACOES[self.acao][1])()
@@ -1066,7 +1313,12 @@ class App(tk.Tk):
         return [k for k, v in self.var_est.items() if v.get()]
 
     def _estilo_click(self, chave: str):
-        """Produto, Evento e Sem áudio se excluem; Dinâmico até 45 s soma com qualquer um."""
+        """Produto, Evento e Sem áudio se excluem entre si, e os ritmos entre si.
+
+        O ritmo soma com qualquer acabamento, mas dois ritmos ao mesmo tempo não
+        querem dizer nada: um fecharia o vídeo em 45 s enquanto o outro não crava
+        duração. Marcar um desmarca o outro; nenhum marcado é o ritmo padrão.
+        """
         if chave in estilo.TIPOS:
             outros = [t for t in estilo.TIPOS if t != chave]
             if self.var_est[chave].get():
@@ -1074,6 +1326,10 @@ class App(tk.Tk):
                     self.var_est[o].set(False)
             elif not any(self.var_est[o].get() for o in outros):
                 self.var_est[chave].set(True)          # sempre um dos três marcado
+        elif chave in estilo.RITMOS and self.var_est[chave].get():
+            for o in estilo.RITMOS:
+                if o != chave:
+                    self.var_est[o].set(False)
         sel = self._estilo_sel()
         est = estilo.resolver(sel)
         if "mudo" in sel:
@@ -1354,13 +1610,32 @@ class App(tk.Tk):
         self.eta_prev = falta if self.eta_prev is None else self.eta_prev * 0.7 + falta * 0.3
         return f"{human(el)} · faltam ~{human(self.eta_prev)}"
 
-    def _bg(self, fn):
+    def registro_texto(self) -> list[str]:
+        """As linhas do Registro, para irem no relatório de erro."""
+        try:
+            return self.txt.get("1.0", "end").splitlines()
+        except Exception:
+            return []
+
+    def relatar_erro(self, exc: Exception | None = None, etapa: str = ""):
+        """Abre a tela de relatar. Nunca pode estourar: ela existe porque algo já quebrou."""
+        try:
+            ErroDialog(self, exc, etapa)
+        except Exception as e:
+            messagebox.showerror("Relatar um problema",
+                                 f"Não deu para montar o relatório ({e}).")
+
+    def _erro(self, e: Exception, etapa: str = ""):
+        """Erro de trabalho: a mensagem em português, e o caminho de contar para quem fez."""
+        ErroAviso(self, e, etapa)
+
+    def _bg(self, fn, etapa: str = ""):
         def run():
             try:
                 fn()
             except Exception as e:
                 self.q.put(("log", f"ERRO: {e}"))
-                self.q.put(("done", lambda e=e: messagebox.showerror("Erro", str(e))))
+                self.q.put(("done", lambda e=e: self._erro(e, etapa)))
                 self.q.put(("done", lambda: self._busy(False)))
         self.t_start = time.time()
         self.eta_hist, self.eta_prev = [], None
@@ -1383,21 +1658,27 @@ class App(tk.Tk):
             self.lbl_eta.config(text="")
             self.eta_hist, self.eta_prev = [], None
         self._nav_estado()
+        self._simples_estado()
 
     # ------------------------------------------------------------------ ações
     def _refresh_recent(self):
         """Os trabalhos recentes, em linhas clicáveis na tela de começo."""
         self.jobs = pipeline.list_jobs()
-        if not hasattr(self, "lista_rec"):
-            return
-        for w in self.lista_rec.winfo_children():
+        for alvo in (getattr(self, "lista_rec", None), getattr(self, "lista_rec_s", None)):
+            if alvo is not None:
+                self._pintar_recentes(alvo)
+
+    def _pintar_recentes(self, pai):
+        """As mesmas linhas nas duas telas: reabrir um trabalho não pode sumir no
+        modo simples, que é justamente onde a pessoa menos sabe se virar sem isso."""
+        for w in pai.winfo_children():
             w.destroy()
         if not self.jobs:
-            ttk.Label(self.lista_rec, text="nenhum ainda", style="MutedP.TLabel").pack(anchor="w")
+            ttk.Label(pai, text="nenhum ainda", style="MutedP.TLabel").pack(anchor="w")
             return
         for i, j in enumerate(self.jobs[:7]):
             pronto = bool(j["video"])
-            linha = tk.Frame(self.lista_rec, bg=CARD, cursor="hand2")
+            linha = tk.Frame(pai, bg=CARD, cursor="hand2")
             linha.pack(fill="x", pady=2)
             tk.Label(linha, text="●" if pronto else "○", bg=CARD, fg=OK if pronto else MUTED,
                      font=("Segoe UI", 9)).pack(side="left", padx=(12, 9), pady=9)
@@ -1498,7 +1779,7 @@ class App(tk.Tk):
             tipo = media.guess_type(self.folder)
         except Exception:
             tipo = "produto"
-        sel = [tipo] + (["dinamico"] if self.var_est["dinamico"].get() else [])
+        sel = [tipo] + [r for r in estilo.RITMOS if self.var_est[r].get()]
         self._estilo_set(sel)
         self.log(f"Pasta escolhida: {self.folder} · estilo pré-marcado: {estilo.descricao(estilo.resolver(sel))}")
 
@@ -1833,6 +2114,188 @@ class App(tk.Tk):
             self.log("Aprendido para os próximos vídeos: " + ", ".join(f"{k} → {v}" for k, v in pairs.items()))
         self._rebuild()
         self._show_preview()
+
+
+class ErroAviso(tk.Toplevel):
+    """O aviso de erro, com o caminho de contar para quem fez o programa.
+
+    Substitui o messagebox cru. A mensagem continua sendo a do programa — causa e o
+    que fazer, nunca o estouro do ffmpeg — e embaixo dela há um botão, porque quem
+    usa isto é lojista: ele não vai saber copiar um traceback, e sem um botão o
+    defeito morre na máquina dele.
+    """
+
+    def __init__(self, master, exc: Exception, etapa: str = ""):
+        super().__init__(master)
+        self.app, self.exc, self.etapa = master, exc, etapa
+        self.title("Alguma coisa deu errado")
+        self.configure(bg=PANEL, padx=18, pady=16)
+        self.transient(master)
+        self.resizable(False, False)
+        tk.Label(self, text="Alguma coisa deu errado", bg=PANEL, fg=FG,
+                 font=("Segoe UI Semibold", 12)).pack(anchor="w")
+        tk.Label(self, text=str(exc), bg=PANEL, fg=FG, font=("Segoe UI", 10),
+                 wraplength=460, justify="left").pack(anchor="w", pady=(8, 4))
+        tk.Label(self, text="O seu trabalho não se perdeu: ele continua na pasta, do jeito "
+                            "que estava.", bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
+                 wraplength=460, justify="left").pack(anchor="w", pady=(0, 14))
+        bar = ttk.Frame(self, style="Panel.TFrame")
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Fechar", style="Ghost.TButton",
+                   command=self.destroy).pack(side="right")
+        ttk.Button(bar, text="Contar o que aconteceu", style="Accent.TButton",
+                   command=self._relatar).pack(side="right", padx=(0, 8))
+        self.grab_set()
+        _centralizar(self, master)
+
+    def _relatar(self):
+        self.destroy()
+        self.app.relatar_erro(self.exc, self.etapa)
+
+
+class ErroDialog(tk.Toplevel):
+    """Relatar um problema — com o texto inteiro à vista antes de sair daqui.
+
+    A régua desta tela: **a pessoa vê exatamente o que vai sair.** O registro do
+    programa tem nome de pasta e de arquivo do cliente, e isso é material dela, não
+    meu. O `erro.anonimizar` troca tudo que não é do programa por "<arquivo .mp4>",
+    o texto final aparece aqui editável, e nada é mandado sem ela apertar.
+    """
+
+    def __init__(self, master, exc: Exception | None = None, etapa: str = ""):
+        super().__init__(master)
+        self.app, self.exc, self.etapa = master, exc, etapa
+        self.title("Relatar um problema")
+        self.configure(bg=PANEL, padx=18, pady=16)
+        self.transient(master)
+        self.caminho = None
+
+        tk.Label(self, text="Contar o que aconteceu", bg=PANEL, fg=FG,
+                 font=("Segoe UI Semibold", 12)).pack(anchor="w")
+        tk.Label(self, text="O que você estava fazendo quando deu errado? Escreva com as suas "
+                            "palavras — é o que mais ajuda a achar o defeito.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 9), wraplength=560,
+                 justify="left").pack(anchor="w", pady=(2, 8))
+        self.conta_txt = tk.Text(self, height=3, bg=CARD, fg=FG, insertbackground=FG,
+                                 bd=0, highlightthickness=1, highlightbackground=LINE,
+                                 font=("Segoe UI", 10), wrap="word", padx=8, pady=6)
+        self.conta_txt.pack(fill="x")
+        self.conta_txt.bind("<KeyRelease>", lambda _e: self._refazer())
+
+        tk.Label(self, text="ISTO É TUDO O QUE VAI SER ENVIADO", bg=PANEL, fg=MUTED,
+                 font=("Segoe UI Semibold", 8)).pack(anchor="w", pady=(14, 2))
+        tk.Label(self, text="Os nomes das suas pastas e dos seus arquivos já foram trocados por "
+                            "«<arquivo .mp4>»: o nome do seu cliente não sai daqui. Pode apagar "
+                            "qualquer linha antes de mandar.",
+                 bg=PANEL, fg=MUTED, font=("Segoe UI", 8), wraplength=560,
+                 justify="left").pack(anchor="w", pady=(0, 6))
+        cx = ttk.Frame(self, style="Panel.TFrame")
+        cx.pack(fill="both", expand=True)
+        sb = ttk.Scrollbar(cx, orient="vertical")
+        sb.pack(side="right", fill="y")
+        self.rel = tk.Text(cx, height=14, width=78, bg=CARD, fg=FG, insertbackground=FG,
+                           bd=0, highlightthickness=1, highlightbackground=LINE,
+                           font=("Consolas", 9), wrap="none", padx=8, pady=6,
+                           yscrollcommand=sb.set)
+        self.rel.pack(side="left", fill="both", expand=True)
+        sb.config(command=self.rel.yview)
+
+        self.lbl = tk.Label(self, text="", bg=PANEL, fg=MUTED, font=("Segoe UI", 9),
+                            wraplength=560, justify="left")
+        self.lbl.pack(anchor="w", pady=(8, 8))
+
+        bar = ttk.Frame(self, style="Panel.TFrame")
+        bar.pack(fill="x")
+        ttk.Button(bar, text="Fechar", style="Ghost.TButton",
+                   command=self.destroy).pack(side="right")
+        ttk.Button(bar, text="Salvar e abrir a pasta", style="Ghost.TButton",
+                   command=self._salvar).pack(side="right", padx=(0, 8))
+        ttk.Button(bar, text="Copiar", style="Ghost.TButton",
+                   command=self._copiar).pack(side="right", padx=(0, 8))
+        if erro.tem_envio_direto():
+            ttk.Button(bar, text="Enviar", style="Accent.TButton",
+                       command=self._enviar_http).pack(side="right", padx=(0, 8))
+        elif erro.tem_email():
+            ttk.Button(bar, text="Enviar por e-mail", style="Accent.TButton",
+                       command=self._enviar_email).pack(side="right", padx=(0, 8))
+        else:
+            self.lbl.config(text="Este programa ainda não tem um endereço de suporte "
+                                 "configurado. Use «Copiar» ou «Salvar e abrir a pasta» e "
+                                 "mande o arquivo por onde preferir.")
+
+        self._refazer()
+        self.grab_set()
+        _centralizar(self, master)
+
+    # ------------------------------------------------------------------ texto
+    def _refazer(self):
+        """Remonta o relatório com o que a pessoa escreveu, preservando o que ela apagou."""
+        if getattr(self, "_mexido", False):
+            return
+        texto = erro.montar(self.exc, self.etapa, self.app.registro_texto(),
+                            getattr(self.app, "est", None),
+                            self.conta_txt.get("1.0", "end"))
+        self.rel.delete("1.0", "end")
+        self.rel.insert("1.0", texto)
+
+    def texto(self) -> str:
+        return self.rel.get("1.0", "end").strip()
+
+    # ------------------------------------------------------------------ saídas
+    def _salvar(self) -> Path | None:
+        try:
+            self.caminho = erro.salvar(self.texto())
+            os.startfile(str(self.caminho.parent))
+            self.lbl.config(text=f"Salvo em {self.caminho.name}. A pasta abriu ao lado.")
+            return self.caminho
+        except Exception as e:
+            self.lbl.config(text=f"Não deu para salvar aqui ({e}).")
+            return None
+
+    def _copiar(self):
+        try:
+            self.clipboard_clear()
+            self.clipboard_append(self.texto())
+            self.lbl.config(text="Copiado. Agora é só colar onde quiser mandar.")
+        except Exception as e:
+            self.lbl.config(text=f"Não deu para copiar ({e}).")
+
+    def _enviar_email(self):
+        """Abre o e-mail da pessoa já escrito. Quem aperta enviar é ela, não o programa."""
+        caminho = self._salvar()
+        try:
+            webbrowser.open(erro.por_email(self.texto(), caminho))
+            self._copiar()
+            self.lbl.config(text="O seu programa de e-mail abriu com a mensagem pronta. O "
+                                 "relatório inteiro está copiado e salvo na pasta que abriu — "
+                                 "se quiser, anexe o arquivo antes de enviar.")
+        except Exception as e:
+            self.lbl.config(text=str(e))
+
+    def _enviar_http(self):
+        self.lbl.config(text="Enviando…")
+        texto = self.texto()
+
+        def work():
+            try:
+                erro.por_http(texto)
+                msg = "Enviado. Obrigado — é assim que o programa melhora."
+            except Exception as e:
+                msg = (f"Não deu para enviar agora ({e}). Use «Salvar e abrir a pasta» e "
+                       "mande o arquivo por e-mail.")
+            self.app.q.put(("done", lambda m=msg: self.lbl.config(text=m)))
+        threading.Thread(target=work, daemon=True).start()
+
+
+def _centralizar(win: tk.Toplevel, master):
+    """No meio da janela de quem chamou, e nunca maior que a tela."""
+    win.update_idletasks()
+    try:
+        x = master.winfo_rootx() + (master.winfo_width() - win.winfo_width()) // 2
+        y = master.winfo_rooty() + (master.winfo_height() - win.winfo_height()) // 3
+        win.geometry(f"+{max(0, x)}+{max(0, y)}")
+    except Exception:
+        pass
 
 
 class ContaDialog(tk.Toplevel):
