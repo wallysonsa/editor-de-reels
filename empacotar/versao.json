@@ -1,5 +1,5 @@
 {
-  "codigo": "1.0.24",
+  "codigo": "1.0.25",
   "runtime_minimo": "1.0.0",
-  "notas": "Dá para mover o card que caiu no rosto de quem fala. Na aba Cards, arraste a prévia: um contorno pontilhado mostra onde o card vai parar e, ao soltar, a prévia é refeita no lugar novo — as setas do teclado ajustam de 8 em 8 px, e Shift de 40 em 40. O card movido aparece na lista com ✥ na frente, a posição vale só para ele, fica guardada no trabalho e Renderizar refaz só os motion graphics. \"Voltar à posição automática\" devolve o card ao cálculo do programa."
+  "notas": "O programa aprende com o que você ajusta. Entre o plano e o botão de criar o vídeo, tudo o que você muda nas abas é a sua opinião — e agora ela fica guardada. Ao clicar em criar o vídeo, o programa compara o plano como nasceu com o plano que você aprovou e anota a diferença: as frases que você sempre tira, os tipos de card que você sempre apaga, onde você costuma pôr cada card e a cor da marca. O Registro mostra cada lição com \"Aprendi:\". Depois de três vídeos repetindo a mesma correção, ela passa a valer sozinha no plano local e vai junto no pedido ao Claude. Trazer de volta uma frase cancela a regra: o programa prefere deixar sobrando a cortar o que não devia."
 }

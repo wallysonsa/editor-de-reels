@@ -179,7 +179,7 @@ class Job:
             dentro = len(self.plan.get("ordem") or []) or n
             self.log(f"Montagem sem áudio: {dentro} clipe(s) em corte rápido, com zoom e "
                      "transição. Sem trilha e sem legenda — a música entra no CapCut.")
-            media.save_json(self.plan, self.dir / "plano.json")
+            self._nascer()
             return self.plan
         if timeline.sem_fala(self.an) and self.est.get("doc"):
             # Evento sem nenhuma fala: não há texto para o Claude ler nem frase para
@@ -191,7 +191,7 @@ class Job:
                      "confira a trilha, apague este trabalho em Trabalhos recentes e rode "
                      "Analisar de novo.")
             self.plan = planner.plan_mudo(self.name, self.an, self.est)
-            media.save_json(self.plan, self.dir / "plano.json")
+            self._nascer()
             return self.plan
         if use_claude:
             try:
@@ -207,8 +207,41 @@ class Job:
             self.plan = planner.plan_offline(self.name, self.an, self.est)
         planner.normalizar(self.plan, self.est, self.log)
         memory.add_corrections({c["errado"]: c["certo"] for c in self.plan.get("correcoes", [])})
-        media.save_json(self.plan, self.dir / "plano.json")
+        self._nascer()
         return self.plan
+
+    # ---------------------------------------------------------------- aprender
+    ORIGINAL = "plano-original.json"
+
+    def _nascer(self) -> None:
+        """Grava o plano como ele nasceu, antes de qualquer ajuste seu.
+
+        É a metade que faltava para o programa aprender: sem a foto do "antes" não
+        dá para saber o que você mudou, e o que você muda é a única opinião sua que
+        o programa tem.
+        """
+        media.save_json(self.plan, self.dir / "plano.json")
+        media.save_json(self.plan, self.dir / self.ORIGINAL)
+
+    def aprender(self) -> list[str]:
+        """Compara o plano de nascença com o que você mandou renderizar e guarda a lição.
+
+        Roda no botão de criar o vídeo: clicar ali é você dizendo que agora está certo.
+        Um mesmo plano só ensina uma vez — renderizar de novo sem mexer em nada não
+        conta a mesma lição duas vezes e não entorta a estatística.
+        """
+        orig = media.load_json(self.dir / self.ORIGINAL) if (self.dir / self.ORIGINAL).exists() else None
+        if not orig or not self.plan:
+            return []
+        marca = self.dir / "render" / "licao.sig"
+        sig = hashlib.sha1(json.dumps(self.plan, sort_keys=True, default=str,
+                                      ensure_ascii=False).encode()).hexdigest()[:16]
+        if marca.exists() and marca.read_text(encoding="utf-8").strip() == sig:
+            return []
+        licoes = memory.aprender(self.name, orig, self.plan, self.an)
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        marca.write_text(sig, encoding="utf-8")
+        return licoes
 
     def save_plan(self) -> None:
         """Grava o plano como está (cores, textos e cards editados na revisão)."""
@@ -320,6 +353,12 @@ class Job:
     def render(self, out_file: Path | None = None) -> Path:
         work = self.dir / "render"
         work.mkdir(exist_ok=True)
+        try:
+            for licao in self.aprender():
+                self.log(f"Aprendi: {licao}.")
+        except Exception as e:
+            # Aprender é um extra: nunca pode impedir o vídeo de sair.
+            self.log(f"Não consegui guardar o aprendizado desta vez ({e}); o vídeo segue.")
         base_f, sig_f = work / "base.mp4", work / "base.sig"
         sig = self.cut_signature()
         if base_f.exists() and sig_f.exists() and sig_f.read_text().strip() == sig:

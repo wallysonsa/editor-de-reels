@@ -247,3 +247,176 @@ def recent_examples(n: int = 2) -> list[dict]:
         return []
     lines = EXAMPLES.read_text(encoding="utf-8").strip().splitlines()
     return [json.loads(x) for x in lines[-n:]]
+
+
+# ============================================================ lições do seu ajuste
+# O que você muda nas abas entre o plano e o botão de criar o vídeo é o gabarito:
+# ali você está dizendo, sem escrever nada, o que o programa deveria ter feito.
+# Antes isso virava só um contador (`edits`) e era jogado fora.
+#
+# dados/licoes.json   o acumulado de todos os vídeos desta máquina. Fora do Git.
+#
+# Só entra aqui o que TRANSFERE para o próximo vídeo. "Este take ficou melhor com o
+# apoio A3" vale para um trabalho e mais nenhum; "você apaga quase todo card de
+# selos" vale para todos. Lição de um vídeo só nunca manda em nada: toda regra
+# espera repetição (MIN_*) antes de passar a valer.
+LICOES = config.DATA_DIR / "licoes.json"
+
+MIN_REPETICOES = 3      # quantas vezes a mesma coisa precisa acontecer para virar regra
+MIN_CONFIANCA = 0.70    # e em que proporção das vezes em que teve a chance
+
+VAZIO = {"videos": 0, "aberturas": {}, "cards": {}, "pos": {}, "paleta": {}}
+
+
+def licoes() -> dict:
+    d = _load(LICOES, {})
+    return {**VAZIO, **d} if isinstance(d, dict) else dict(VAZIO)
+
+
+def _abertura(texto: str) -> str:
+    """Assinatura transferível de uma frase: as duas primeiras palavras.
+
+    O texto inteiro é de um vídeo só. O começo não: "então", "aí gente", "beleza"
+    reaparecem em todo material do mesmo apresentador, e é no começo que mora o
+    conectivo solto que o padrão de edição manda tirar.
+    """
+    palavras = [p for p in re.split(r"[^\wÀ-ÿ]+", texto.lower()) if p]
+    return " ".join(palavras[:2])
+
+
+def _cont(d: dict, chave: str, campo: str, quanto: int = 1):
+    alvo = d.setdefault(chave, {})
+    alvo[campo] = alvo.get(campo, 0) + quanto
+
+
+# ------------------------------------------------------------ gravar a lição
+def aprender(job_name: str, original: dict, final: dict, an: dict | None = None) -> list[str]:
+    """Compara o plano como nasceu com o plano que você mandou renderizar.
+
+    Devolve as lições em português, para o Registro mostrar o que foi aprendido —
+    aprendizado que ninguém vê é aprendizado em que ninguém confia.
+    """
+    if not original or not final:
+        return []
+    d = licoes()
+    d["videos"] = d.get("videos", 0) + 1
+    recado = []
+
+    texto = {}
+    for t in (an or {}).get("takes", []):
+        for f in t.get("frases", []):
+            texto[f["id"]] = f.get("texto", "")
+
+    # ---------------------------------------------- frases que você tirou (e as que devolveu)
+    def frases(plan):
+        return {fid for s in plan.get("sequencia", []) for fid in s.get("frases", [])}
+
+    antes, depois = frases(original), frases(final)
+    for fid in antes - depois:                       # o plano manteve, você tirou
+        ab = _abertura(texto.get(fid, ""))
+        if ab:
+            _cont(d["aberturas"], ab, "fora")
+    for fid in antes & depois:                       # o plano manteve e você deixou
+        ab = _abertura(texto.get(fid, ""))
+        if ab:
+            _cont(d["aberturas"], ab, "ficou")
+    for fid in depois - antes:                       # o plano tirou e você devolveu
+        ab = _abertura(texto.get(fid, ""))
+        if ab:
+            _cont(d["aberturas"], ab, "devolvida")
+    tirou = len(antes - depois)
+    if tirou:
+        recado.append(f"{tirou} frase(s) que o plano manteve e você tirou")
+
+    # ---------------------------------------------- cards apagados, por tipo
+    def por_tipo(plan):
+        c = {}
+        for card in plan.get("cards", []):
+            c[card.get("tipo", "?")] = c.get(card.get("tipo", "?"), 0) + 1
+        return c
+
+    ca, cd = por_tipo(original), por_tipo(final)
+    for tipo in set(ca) | set(cd):
+        nasceram, sobraram = ca.get(tipo, 0), cd.get(tipo, 0)
+        if nasceram:
+            _cont(d["cards"], tipo, "gerados", nasceram)
+        if nasceram > sobraram:
+            _cont(d["cards"], tipo, "removidos", nasceram - sobraram)
+            recado.append(f"{nasceram - sobraram} card(s) de {tipo} apagados")
+
+    # ---------------------------------------------- onde você põe cada tipo de card
+    for card in final.get("cards", []):
+        pos = card.get("pos") or {}
+        if "y" not in pos:
+            continue
+        p = d["pos"].setdefault(card.get("tipo", "?"), {"y": 0, "n": 0})
+        p["y"] = round((p["y"] * p["n"] + pos["y"]) / (p["n"] + 1))
+        p["n"] += 1
+        recado.append(f"posição do card de {card.get('tipo')} em y={pos['y']}")
+
+    # ---------------------------------------------- cor que você escolheu à mão
+    pa, pf = original.get("paleta") or {}, final.get("paleta") or {}
+    if pf.get("primaria") and pf != pa:
+        marca = (brand_for(job_name) or [None])[0] or job_name.lower()
+        d["paleta"][marca] = pf
+        save_brand(marca, pf.get("primaria", ""), pf.get("secundaria", ""))
+        recado.append(f"a cor de {marca} é {pf.get('primaria')}")
+
+    _save(LICOES, d)
+    return recado
+
+
+# ------------------------------------------------------------ usar a lição
+def corta_abertura(texto: str) -> bool:
+    """Esta frase começa de um jeito que você já tirou várias vezes?
+
+    Protegida pelo "devolvida": se alguma vez você trouxe de volta uma frase com
+    este começo, ela nunca mais é cortada sozinha. Errar tirando é muito pior do
+    que errar deixando — o que fica sobrando você vê na revisão; o que foi cortado
+    sozinho, não.
+    """
+    ab = _abertura(texto)
+    if not ab:
+        return False
+    v = licoes()["aberturas"].get(ab)
+    if not v or v.get("devolvida"):
+        return False
+    fora, ficou = v.get("fora", 0), v.get("ficou", 0)
+    return fora >= MIN_REPETICOES and fora / max(1, fora + ficou) >= MIN_CONFIANCA
+
+
+def card_rejeitado(tipo: str) -> bool:
+    """Você apaga quase todo card deste tipo? Então ele não nasce mais no plano local."""
+    v = licoes()["cards"].get(tipo)
+    if not v:
+        return False
+    ger, rem = v.get("gerados", 0), v.get("removidos", 0)
+    return ger >= MIN_REPETICOES and rem / max(1, ger) >= MIN_CONFIANCA
+
+
+def pos_preferida(tipo: str) -> dict | None:
+    """Onde você costuma pôr o card deste tipo (None enquanto não houver repetição)."""
+    v = licoes()["pos"].get(tipo)
+    if not v or v.get("n", 0) < MIN_REPETICOES:
+        return None
+    return {"anchor": "top", "y": int(v["y"])}
+
+
+def resumo_para_prompt() -> str:
+    """As lições em uma linha para o Claude — é o que faz ele errar menos da próxima vez."""
+    d = licoes()
+    if d.get("videos", 0) < MIN_REPETICOES:
+        return ""
+    partes = []
+    recusados = [t for t in d["cards"] if card_rejeitado(t)]
+    if recusados:
+        partes.append("o usuário quase sempre apaga cards do tipo " + ", ".join(recusados)
+                      + " — não use esses tipos")
+    cortadas = [a for a in d["aberturas"] if corta_abertura(a)]
+    if cortadas:
+        partes.append("ele sempre corta frases que começam com: "
+                      + ", ".join(f'"{a}"' for a in cortadas[:8]))
+    if not partes:
+        return ""
+    return ("O QUE ESTE USUÁRIO CORRIGE (aprendido em "
+            f"{d['videos']} vídeos): " + "; ".join(partes) + ".")

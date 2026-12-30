@@ -43,7 +43,7 @@ só `config` e seus pares diretos.
 | `estilo.py` | resolve/guarda a escolha dos botões |
 | `pipeline.py` | orquestra as etapas de um trabalho (`Job`) |
 | `ui.py` | a janela inteira (1.744 linhas — o maior arquivo) |
-| `memory.py` | memória aprendida: marcas, copy, paletas (fica fora do Git) |
+| `memory.py` | memória aprendida: marcas, copy, paletas e as **lições** do seu ajuste (fica fora do Git) |
 | `conta.py` | descobre qual Claude Code da máquina está logado |
 | `atualizacao.py` | compara versão, baixa e troca a camada de código |
 
@@ -51,6 +51,12 @@ só `config` e seus pares diretos.
 
 `scan` (inventário e tipo) → `transcrever` → `analisar` → `planejar` (Claude ou offline)
 → revisão do usuário nas abas → `renderizar` → checagem → relatório.
+
+O plano é gravado **duas vezes** quando nasce: `plano.json` (que a revisão edita) e
+`plano-original.json` (que ninguém toca). No botão de renderizar, `Job.aprender()`
+compara os dois e `memory.aprender` guarda a diferença em `dados/licoes.json`. É daí
+que saem `corta_abertura`, `card_rejeitado`, `pos_preferida` e `resumo_para_prompt`,
+que o `plan_offline` e o prompt do Claude consultam no vídeo seguinte.
 
 ## Estilos de vídeo
 
@@ -137,6 +143,12 @@ subirem versão, com o número entre parênteses:
   o card e `timeline.com_posicao` aplica isso por cima, de `plano.json` → `pos` (por card,
   nunca no código — é escolha de um trabalho). `y` é sempre medido do topo do vídeo: com
   `anchor` "top" é a borda de cima do card, com "bottom" é a de baixo.
+- **Lição de um vídeo só não manda em nada.** Toda regra aprendida espera
+  `memory.MIN_REPETICOES` ocorrências e `MIN_CONFIANCA` de proporção. E errar cortando é
+  pior que errar deixando: o que sobra você vê na revisão, o que foi cortado sozinho não
+  — por isso devolver uma frase cancela a regra do começo dela (`devolvida`), para sempre.
+- **Aprender nunca pode impedir o vídeo de sair.** A chamada em `render()` vive num
+  `try`; se a memória estiver corrompida, o vídeo renderiza e o Registro avisa.
 - Som, legenda e textos ficam em `config.py`, não espalhados nos módulos.
 - `dados/`, `trabalhos/` e `codigo/` ficam fora do Git: têm material de cliente.
 - Só recursos gratuitos e locais — nada de serviço pago de geração.

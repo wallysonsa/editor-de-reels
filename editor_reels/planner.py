@@ -124,6 +124,9 @@ def _compact_input(job_name: str, an: dict) -> str:
     hit = memory.brand_for(job_name)
     if hit:
         lines.append(f"MARCA CONHECIDA: {hit[0]} paleta {hit[1].get('primaria')} / {hit[1].get('secundaria')} (use esta)")
+    licao = memory.resumo_para_prompt()
+    if licao:
+        lines.append(licao)
     corr = memory.corrections()
     if corr:
         lines.append("CORREÇÕES JÁ CONHECIDAS: " + "; ".join(f"{k}->{v}" for k, v in list(corr.items())[:40]))
@@ -395,6 +398,9 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
         later = [g for (_, g) in allf[i + 1:i + 6]]
         if any(_sim(f["texto"], g["texto"]) > 0.78 for g in later) or len(f["texto"].split()) < 2 and f["e"] - f["s"] < 0.5:
             removed.append({"frase": f["id"], "motivo": "repetida mais adiante ou fragmento"})
+        elif memory.corta_abertura(f["texto"]):
+            # aprendido com os seus ajustes: você tira quase toda frase que começa assim
+            removed.append({"frase": f["id"], "motivo": "começo que você costuma cortar"})
         else:
             keep.add(f["id"])
     apoios = sorted(an["apoios"], key=lambda a: -a["dur"])
@@ -418,13 +424,16 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
     doc = bool((est or {}).get("doc"))
     if kept:
         f0 = kept[0][1]
-        cards.append(_card("cartela" if doc else "titulo", f0, f0["words"][0]["w"],
-                           titulo=job_name.upper()))
+        tipo0 = "cartela" if doc else "titulo"
+        if not memory.card_rejeitado(tipo0):
+            cards.append(_card(tipo0, f0, f0["words"][0]["w"], titulo=job_name.upper()))
     # No Evento o modo offline fica só na cartela de abertura: carimbo de "GRÁTIS"
     # e selo de "ZERO AÇÚCAR" não têm o que fazer num vídeo de evento.
     rules = [] if doc else [
         (r"gr[aá]tis", "carimbo", "GRÁTIS"), (r"compre", "carimbo", None), (r"zero", "selos", None),
         (r"novo|lançamento", "pilula", "NOVIDADE")]
+    # o que você apaga em quase todo vídeo nem chega a ser gerado
+    rules = [r for r in rules if not memory.card_rejeitado(r[1])]
     for t, f in kept[1:]:
         txt = f["texto"].lower()
         for pat, tipo, label in rules:
@@ -500,6 +509,13 @@ def plan_mudo(job_name: str, an: dict, est: dict | None = None) -> dict:
 
 def _card(tipo, f, palavra, pilula="", titulo="", itens=None, subtitulo=""):
     itens = itens or []
-    return {"tipo": tipo, "frase": f["id"], "palavra": palavra, "pilula": pilula, "titulo": titulo,
-            "subtitulo": subtitulo, "destaque": "", "itens": itens,
-            "palavras_itens": [""] * len(itens), "ate_frase": ""}
+    c = {"tipo": tipo, "frase": f["id"], "palavra": palavra, "pilula": pilula, "titulo": titulo,
+         "subtitulo": subtitulo, "destaque": "", "itens": itens,
+         "palavras_itens": [""] * len(itens), "ate_frase": ""}
+    # se você já moveu este tipo de card para o mesmo lugar várias vezes, ele nasce lá.
+    # Continua sendo "pos" do card (escolha de um trabalho), só que preenchida pela
+    # memória desta máquina em vez de ficar no código.
+    pos = memory.pos_preferida(tipo)
+    if pos:
+        c["pos"] = dict(pos)
+    return c
