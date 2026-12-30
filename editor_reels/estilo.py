@@ -18,8 +18,7 @@ OPCOES = [
                           "legenda, sem cartela e sem logo — a trilha você põe no CapCut"),
     ("dinamico", "Dinâmico até 45 s", "ritmo rápido, no máximo 45 segundos"),
     ("cortado", "Corte rápido", "cadência medida nos Reels de referência: plano de ~2 s, "
-                                "pausa nenhuma sobrevive, zoom alternando — já vem com a "
-                                "legenda dinâmica"),
+                                "pausa nenhuma sobrevive, zoom alternando"),
 ]
 
 # Os três acabamentos se excluem entre si; o ritmo soma com qualquer um deles.

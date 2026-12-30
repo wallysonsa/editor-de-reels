@@ -1,10 +1,10 @@
-"""Prévia de um preset de legenda: só a tira da tela em que a legenda vive.
+"""Prévia de uma fonte de legenda: só a tira da tela em que a legenda vive.
 
-Por que uma tira e não o quadro inteiro: legenda dinâmica é MOVIMENTO — a troca
-do bloco e a palavra que incha são o estilo, e uma foto parada não mostra nenhum
-dos dois. Mas renderizar 1080x1920 por três segundos, quatro vezes (uma por
-preset), é esperar à toa: 95% do quadro é imagem que a pessoa já conhece. Então
-recorta-se a faixa onde a legenda cai e renderiza-se só ela.
+Por que uma tira e não o quadro inteiro: a legenda é MOVIMENTO — a troca do bloco
+é metade do que se está escolhendo, e uma foto parada não a mostra. Mas renderizar
+1080x1920 por três segundos, uma vez por fonte, é esperar à toa: 95% do quadro é
+imagem que a pessoa já conhece. Então recorta-se a faixa onde a legenda cai e
+renderiza-se só ela.
 
 Sai uma sequência de PNG, não um vídeo: o Tkinter desta máquina não tem Pillow e
 só sabe abrir PNG direto no PhotoImage. Quem anima é a janela, trocando o quadro.
@@ -102,10 +102,10 @@ def gerar(destino: Path, preset: str, job=None, paleta: dict | None = None,
     if destino.exists():
         shutil.rmtree(destino, ignore_errors=True)
     destino.mkdir(parents=True, exist_ok=True)
-    if not config.FFMPEG or not captions.fonte_ok():
+    leg = captions.spec(est, preset)
+    if not config.FFMPEG or not captions.fonte_ok(leg):
         return []
 
-    leg = captions.spec(est, preset)
     linhas = _amostra(job, leg)
     if not linhas:
         return []

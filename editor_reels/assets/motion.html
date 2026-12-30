@@ -6,6 +6,16 @@
 @font-face{font-family:M;font-weight:900;src:url(fonts/montserrat-latin-900-normal.woff2)}
 @font-face{font-family:M;font-weight:800;font-style:italic;src:url(fonts/montserrat-latin-800-italic.woff2)}
 @font-face{font-family:M;font-weight:900;font-style:italic;src:url(fonts/montserrat-latin-900-italic.woff2)}
+@font-face{font-family:P;font-weight:600;src:url(fonts/poppins-latin-600-normal.woff2)}
+@font-face{font-family:P;font-weight:800;src:url(fonts/poppins-latin-800-normal.woff2)}
+@font-face{font-family:P;font-weight:900;src:url(fonts/poppins-latin-900-normal.woff2)}
+@font-face{font-family:P;font-weight:800;font-style:italic;src:url(fonts/poppins-latin-800-italic.woff2)}
+@font-face{font-family:P;font-weight:900;font-style:italic;src:url(fonts/poppins-latin-900-italic.woff2)}
+@font-face{font-family:I;font-weight:600;src:url(fonts/inter-latin-600-normal.woff2)}
+@font-face{font-family:I;font-weight:800;src:url(fonts/inter-latin-800-normal.woff2)}
+@font-face{font-family:I;font-weight:900;src:url(fonts/inter-latin-900-normal.woff2)}
+@font-face{font-family:I;font-weight:800;font-style:italic;src:url(fonts/inter-latin-800-italic.woff2)}
+@font-face{font-family:I;font-weight:900;font-style:italic;src:url(fonts/inter-latin-900-italic.woff2)}
 :root{--p:#FF1F8E;--s:#C2006A;--dark:rgba(14,14,14,.86)}
 html,body{margin:0;width:1080px;height:1920px;background:transparent;overflow:hidden;font-family:M,sans-serif;color:#fff}
 .card{position:absolute;left:0;width:1080px;display:flex;flex-direction:column;align-items:center;gap:18px;opacity:0;will-change:transform,opacity}
@@ -100,6 +110,10 @@ function numAlvo(el){
 }
 
 function build(data){
+  // a fonte do card e a mesma da legenda: um video so tem uma letra
+  var ff={'Montserrat':'M','Poppins':'P','Inter':'I'}[data.fonte]||'M';
+  document.documentElement.style.fontFamily=ff+',sans-serif';
+  document.body.style.fontFamily=ff+',sans-serif';
   document.documentElement.style.setProperty('--p',data.paleta.primaria);
   document.documentElement.style.setProperty('--s',data.paleta.secundaria);
   IN=(data.estilo&&data.estilo.card_in)||0.30; OUT=(data.estilo&&data.estilo.card_out)||0.22;

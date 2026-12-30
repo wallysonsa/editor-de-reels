@@ -32,7 +32,11 @@ PADRAO = {
 
 
 # Valores que o preset acrescenta e o PADRAO não tem.
-EXTRA = {"destaque": False, "tam_destaque": 0, "cor_destaque": None}
+EXTRA = {"destaque": False, "tam_destaque": 0, "cor_destaque": None,
+         "ttf": None,            # arquivo da fonte; None = o de config.LEGENDA_TTF
+         "web": None,            # mesma família no motion.html, para o card combinar
+         "escala": 1.0,          # corrige a altura da maiúscula entre as famílias
+         "bold": True}
 
 
 def preset_nome(est: dict | None = None, doc: dict | None = None) -> str:
@@ -42,22 +46,29 @@ def preset_nome(est: dict | None = None, doc: dict | None = None) -> str:
     # o ritmo pode sugerir um; a escolha na aba Legendas continua mandando nele
     if (est or {}).get("preset_legenda") in config.PRESETS_LEGENDA:
         return est["preset_legenda"]
-    if (est or {}).get("doc"):
-        return "documentario"
     return config.PRESET_LEGENDA_PADRAO
 
 
 def spec(est: dict | None = None, preset: str | None = None) -> dict:
     """Parâmetros da legenda: o padrão, o que o estilo do vídeo muda, e o preset por cima.
 
-    O preset vem por último de propósito: escolher "Dinâmica" num vídeo de evento tem
-    de ganhar do tamanho que o acabamento documentário pediria.
+    O preset é a FONTE, e vem por último de propósito: escolher Poppins num vídeo de
+    evento tem de ganhar da família que o acabamento documentário traria. O tamanho e a
+    posição continuam sendo do acabamento — o preset só os reescala (`escala`).
     """
     leg = {**PADRAO, **EXTRA, **((est or {}).get("legenda") or {})}
     if preset:
         p = {k: v for k, v in config.PRESETS_LEGENDA.get(preset, {}).items()
              if k not in ("nome", "descricao")}
+        # o acabamento documentário manda no tamanho e na posição; o preset, só na fonte
         leg.update(p)
+    # o corpo é do acabamento; a escala é da fonte. Multiplicar no fim deixa o
+    # documentário continuar menor que o produto em qualquer uma das três.
+    k = float(leg.get("escala") or 1.0)
+    if k != 1.0:
+        leg["tam"] = round(leg["tam"] * k)
+        if leg.get("tam_destaque"):
+            leg["tam_destaque"] = round(leg["tam_destaque"] * k)
     return leg
 
 
@@ -348,7 +359,7 @@ def write_ass(linhas: list[dict], out: Path, est: dict | None = None,
          "Alignment, MarginL, MarginR, MarginV, Encoding",
          f"Style: Legenda,{leg['familia']},{leg['tam']},"
          f"{_cor(leg['cor'])},{_cor(leg['cor'])},{_cor(leg['contorno_cor'])},"
-         f"{_cor('#000000', 150)},-1,0,0,0,100,100,0,0,{leg['borda']},"
+         f"{_cor('#000000', 150)},{-1 if leg.get('bold', True) else 0},0,0,0,100,100,0,0,{leg['borda']},"
          f"{leg['contorno']},{leg['sombra']},2,{leg['margem_x']},"
          f"{leg['margem_x']},{leg['margem_y']},1", "",
          "[Events]",
@@ -361,11 +372,23 @@ def write_ass(linhas: list[dict], out: Path, est: dict | None = None,
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
     # a fonte vai junto do .ass: o ffmpeg roda nessa pasta com fontsdir=. e nenhum
     # caminho do Windows (dois-pontos, espaços) precisa ser escapado no filtro
-    destino = out.parent / config.LEGENDA_TTF.name
-    if config.LEGENDA_TTF.exists() and (not destino.exists()
-                                        or destino.stat().st_size != config.LEGENDA_TTF.stat().st_size):
-        shutil.copy(config.LEGENDA_TTF, destino)
+    origem = ttf_do(leg)
+    destino = out.parent / origem.name
+    if origem.exists() and (not destino.exists()
+                            or destino.stat().st_size != origem.stat().st_size):
+        shutil.copy(origem, destino)
     return out
+
+
+def ttf_do(leg: dict) -> Path:
+    """O arquivo da fonte deste preset. Só ele vai para a pasta do .ass.
+
+    Uma fonte por pasta de propósito: o libass acha a família pelo nome de dentro do
+    arquivo, e deixar as três ali ao lado é convidar a errada a ganhar quando dois
+    arquivos se declaram da mesma família.
+    """
+    nome = leg.get("ttf")
+    return (config.FONTS_DIR / nome) if nome else config.LEGENDA_TTF
 
 
 # ---------------------------------------------------------------- filtro ffmpeg
@@ -374,8 +397,8 @@ def filtro(ass_rel: str = "legendas.ass") -> str:
     return f"subtitles=filename={ass_rel}:fontsdir=."
 
 
-def fonte_ok() -> bool:
-    return config.LEGENDA_TTF.exists()
+def fonte_ok(leg: dict | None = None) -> bool:
+    return (ttf_do(leg) if leg else config.LEGENDA_TTF).exists()
 
 
 # ---------------------------------------------------------------- aprender com a correção

@@ -11,7 +11,8 @@ W, H, FPS = config.OUT_W, config.OUT_H, config.FPS
 
 # ------------------------------------------------------------------ overlay PNG
 def render_overlay(cards: list[dict], paleta: dict, total: float, out_dir: Path,
-                   progress=lambda m, p: None, est: dict | None = None) -> list[tuple[float, float, Path]]:
+                   progress=lambda m, p: None, est: dict | None = None,
+                   fonte: str | None = None) -> list[tuple[float, float, Path]]:
     """Renderiza só as janelas de tempo com card. Devolve [(t0, t1, pasta de frames)]."""
     if not cards:
         return []
@@ -33,7 +34,8 @@ def render_overlay(cards: list[dict], paleta: dict, total: float, out_dir: Path,
                                                                     "--disable-lcd-text", "--font-render-hinting=none"])
         pg = br.new_page(viewport={"width": W, "height": H}, device_scale_factor=1)
         pg.goto((config.ASSETS_DIR / "motion.html").as_uri())
-        pg.evaluate("d => build(d)", {"cards": cards, "paleta": paleta, "estilo": est or {}})
+        pg.evaluate("d => build(d)", {"cards": cards, "paleta": paleta, "estilo": est or {},
+                                      "fonte": fonte})
         pg.wait_for_timeout(300)
         for wi, (a, b) in enumerate(windows):
             d = out_dir / f"w{wi}"

@@ -13,7 +13,7 @@ from tkinter import colorchooser, filedialog, messagebox, ttk
 import arranque
 
 from . import (atualizacao, captions, config, conta, erro, estilo, media, memory, pipeline, planner,
-               preview, previa_legenda, tema, versao)
+               preview, previa_legenda, tema, timeline, versao)
 
 # Os nomes em maiúsculas que o arquivo inteiro usa, e o papel de cada um no tema.
 # Não são constantes de verdade: `_cores()` as relê quando a pessoa troca de tema
@@ -345,9 +345,21 @@ class App(tk.Tk):
         c3, self.s_t3, self.s_d3 = self._cartao_simples(
             "3", "Criar o vídeo", "Pode demorar alguns minutos. Dá para deixar rodando.",
             self._acao)
-        self.btn_simples = ttk.Button(c3, text="Criar o vídeo", style="Accent.TButton",
+        # Os dois caminhos lado a lado, no passo em que a pessoa está olhando. Entrar no
+        # projeto era um rótulo de 9pt grudado no rodapé da tela: quem acabou de escolher a
+        # pasta está olhando para o passo 3, não para o pé da janela, e não via que dava
+        # para conferir antes. Virou botão, e subiu para cá.
+        botoes = ttk.Frame(c3, style="Card.TFrame")
+        botoes.pack(anchor="w", fill="x", padx=(44, 16), pady=(0, 16))
+        self.btn_simples = ttk.Button(botoes, text="Criar o vídeo", style="Accent.TButton",
                                       command=self._acao, width=22)
-        self.btn_simples.pack(anchor="w", padx=(44, 0), pady=(0, 16))
+        self.btn_simples.pack(side="left")
+        self.btn_rever = ttk.Button(botoes, text="Conferir antes", width=18,
+                                    command=self.trocar_modo)
+        self.btn_rever.pack(side="left", padx=(10, 0))
+        self.lbl_rever = tk.Label(botoes, text="ver os cortes, os textos e as legendas",
+                                  bg=CARD, fg=MUTED, font=("Segoe UI", 8))
+        self.lbl_rever.pack(side="left", padx=(10, 0))
 
         # ---- o resultado
         self.s_fim = tk.Frame(self.simp, bg=CARD, highlightthickness=1,
@@ -374,15 +386,6 @@ class App(tk.Tk):
                   style="MutedP.TLabel").pack(anchor="w", pady=(6, 6))
         self.lista_rec_s = ttk.Frame(self.cx_rec_s, style="Panel.TFrame")
         self.lista_rec_s.pack(fill="both", expand=True)
-
-        # ---- o pé: por onde se vai para o modo completo
-        pe = ttk.Frame(self.simp, style="Panel.TFrame")
-        pe.pack(side="bottom", fill="x", pady=(10, 0))
-        self.lbl_modo = tk.Label(pe, text="Quero conferir antes  ·  ver os cortes, os textos e "
-                                          "as legendas", bg=PANEL, fg=ACC_TXT,
-                                 font=("Segoe UI", 9), cursor="hand2")
-        self.lbl_modo.pack(anchor="w")
-        self.lbl_modo.bind("<Button-1>", lambda _e: self.trocar_modo())
 
     def _cartao_simples(self, num: str, titulo: str, ajuda: str, acao):
         """Um passo: número grande, título, uma linha de explicação."""
@@ -455,6 +458,13 @@ class App(tk.Tk):
         pronto = bool(self.job and getattr(self.job, "out", None)
                       and Path(self.job.out).exists()) if self.job else False
         rot, _ = self.ACOES[self.acao]
+        # conferir só faz sentido com pasta escolhida; sem ela o botão continua à vista,
+        # apagado, em vez de sumir e reaparecer
+        if getattr(self, "btn_rever", None):
+            pode = bool(self.folder) and not self.ocupado
+            self.btn_rever.config(state="normal" if pode else "disabled")
+            self.lbl_rever.config(text="ver os cortes, os textos e as legendas" if pode
+                                  else "disponível depois de escolher a pasta")
         if self.acao == "pasta":
             self.s_t3.config(text="Criar o vídeo")
             self.s_d3.config(text="Escolha a pasta ali em cima para começar.")
@@ -499,8 +509,6 @@ class App(tk.Tk):
             # o botão do rodapé sai: no modo simples quem age é o cartão 3, e dois
             # botões iguais disputando a mesma tarefa é o que esta tela veio desfazer
             self.btn_acao.pack_forget()
-            self.lbl_modo.config(text="Quero conferir antes  ·  ver os cortes, os textos e "
-                                      "as legendas")
             self._simples_estado()
         else:
             self.simp.pack_forget()
@@ -1377,14 +1385,15 @@ class App(tk.Tk):
 
     # ------------------------------------------------------------------ estilo da legenda
     def _montar_galeria(self, pai):
-        """As quatro miniaturas de preset, lado a lado, animando em cima do material dela.
+        """As três fontes, lado a lado, animando em cima do material deste vídeo.
 
-        Legenda dinâmica é movimento: uma foto parada não mostra a troca do bloco
-        nem a palavra que incha, que é justamente o que se está escolhendo.
+        A legenda é movimento: uma foto parada não mostra a troca do bloco, que é
+        metade do que se está escolhendo. E a amostra sai do próprio vídeo da pessoa
+        de propósito — fonte se julga na frase dela, não num "Lorem ipsum".
         """
         gal = ttk.Frame(pai, style="Panel.TFrame")
         gal.pack(fill="x", pady=(0, 12))
-        ttk.Label(gal, text="ESTILO DA LEGENDA  ·  clique para usar neste vídeo",
+        ttk.Label(gal, text="FONTE DO VÍDEO  ·  clique para usar na legenda e nos cards",
                   style="MutedP.TLabel").pack(anchor="w", pady=(0, 6))
         linha = ttk.Frame(gal, style="Panel.TFrame")
         linha.pack(fill="x")
@@ -1400,8 +1409,13 @@ class App(tk.Tk):
                            font=("Segoe UI", 9))
             rot = ttk.Label(col, text=pr["nome"], style="MutedP.TLabel")
             rot.pack(anchor="w", pady=(4, 0))
+            desc = tk.Label(col, text=pr.get("descricao", ""), bg=PANEL, fg=MUTED,
+                            font=("Segoe UI", 8), wraplength=LEG_W, justify="left",
+                            cursor="hand2")
+            desc.pack(anchor="w")
             cv.bind("<Button-1>", lambda _e, n=nome: self._escolher_preset(n))
             rot.bind("<Button-1>", lambda _e, n=nome: self._escolher_preset(n))
+            desc.bind("<Button-1>", lambda _e, n=nome: self._escolher_preset(n))
             Dica(cv, pr.get("descricao", ""))
             self.leg_canvas[nome] = cv
             self.leg_rotulo[nome] = rot
@@ -1977,10 +1991,19 @@ class App(tk.Tk):
         self._paint_presets()
         self._mostrar_pos(c)
         base = self.job.dir / "render" / "base.mp4"
-        if not base.exists():
-            self.lbl_prev.config(text="a prévia aparece depois do primeiro render")
-            return
         t = c["t0"] + 0.45
+        # Sem base.mp4 (ou seja, antes do primeiro render) o fundo sai do bruto, com o
+        # mesmo recorte que o render vai usar. Antes dizia "a prévia aparece depois do
+        # primeiro render", que é o contrário do que uma prévia serve para fazer.
+        fonte = None
+        if not base.exists():
+            try:
+                fonte = timeline.fonte_em(self.job.tl, t)
+            except Exception:
+                fonte = None
+            if not fonte or not Path(fonte["path"]).exists():
+                self.lbl_prev.config(text="não achei o bruto deste trecho para a prévia")
+                return
         self.lbl_prev.config(text=f"t = {t:.1f}s   ·   gerando…")
 
         def done(img, err=None, caixa=None):
@@ -1989,7 +2012,8 @@ class App(tk.Tk):
                 return
             p = preview.frame_png(img, self.job.dir / "render" / "_preview.png")
             self.q.put(("done", lambda: self._set_img(p, t, c, caixa)))
-        self.preview.request(base, self.job.tl["cards"], self.job.plan["paleta"], t, PREV_W, done)
+        self.preview.request(base, self.job.tl["cards"], self.job.plan["paleta"], t, PREV_W,
+                             done, fonte, self.job.fonte_do_video())
 
     def _set_img(self, path, t, c, caixa=None):
         self._img = tk.PhotoImage(file=path)

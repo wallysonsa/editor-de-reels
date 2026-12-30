@@ -342,9 +342,20 @@ class Job:
 
     def cards_signature(self) -> str:
         motion = config.ASSETS_DIR / "motion.html"      # mudou o desenho? refaz os frames
+        # a fonte entra aqui: o card é desenhado com ela, e sem isto trocar de fonte
+        # reaproveitaria os frames antigos e só a legenda mudaria
         data = {"cards": self.tl["cards"], "paleta": self.plan.get("paleta"),
-                "estilo": self.tl.get("estilo"), "motion": motion.stat().st_mtime_ns}
+                "estilo": self.tl.get("estilo"), "fonte": self.fonte_do_video(),
+                "motion": motion.stat().st_mtime_ns}
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+    def fonte_do_video(self) -> str | None:
+        """A família escolhida neste trabalho — a mesma na legenda e no card."""
+        try:
+            preset = captions.preset_nome(self.est, self.captions())
+            return captions.spec(self.est, preset).get("web")
+        except Exception:
+            return None
 
     def captions(self, force: bool = False) -> dict:
         """Legendas do trabalho (criadas da linha do tempo, editáveis na aba Legendas)."""
@@ -377,7 +388,8 @@ class Job:
             ov = [(a, b, Path(d)) for a, b, d in media.load_json(janelas)]
         else:
             ov = render.render_overlay(self.tl["cards"], self.plan["paleta"], self.tl["total"], ov_dir,
-                                       media.faixa(self.progress, 0.55, 0.70), self.est)
+                                       media.faixa(self.progress, 0.55, 0.70), self.est,
+                                       fonte=self.fonte_do_video())
             if ov:
                 media.save_json([[a, b, str(d)] for a, b, d in ov], janelas)
                 ov_sig_f.write_text(csig)
@@ -385,20 +397,22 @@ class Job:
         ass = None
         doc = self.captions()
         if doc.get("ligada", True) and doc.get("linhas"):
-            if not captions.fonte_ok():
-                self.log(f"Fonte da legenda não encontrada em {config.LEGENDA_TTF.name}: saindo sem legenda.")
+            # a fonte é escolhida por trabalho, então a conferência é da fonte DESTE
+            # trabalho, não da de fábrica: com Poppins escolhida, faltar o Montserrat
+            # não é motivo nenhum para o vídeo sair sem legenda
+            preset = captions.preset_nome(self.est, doc)
+            leg = captions.spec(self.est, preset)
+            if not captions.fonte_ok(leg):
+                self.log(f"Fonte da legenda não encontrada em "
+                         f"{captions.ttf_do(leg).name}: saindo sem legenda.")
             else:
                 pasta = work / "legenda"          # só o .ass e a fonte: o libass lê a pasta inteira
                 pasta.mkdir(exist_ok=True)
-                preset = captions.preset_nome(self.est, doc)
                 ass = captions.write_ass(doc["linhas"], pasta / "legendas.ass", self.est,
                                          preset=preset, paleta=self.plan.get("paleta"))
-                leg = captions.spec(self.est, preset)
                 nome = config.PRESETS_LEGENDA.get(preset, {}).get("nome", preset)
-                extra = (f", palavra destacada em {leg['tam_destaque']}px"
-                         if leg.get("destaque") else "")
-                self.log(f"Legenda {nome}: {len(doc['linhas'])} blocos em "
-                         f"{leg['familia']} {leg['tam']}px{extra}.")
+                self.log(f"Legenda em {nome}: {len(doc['linhas'])} blocos, "
+                         f"{leg['tam']}px.")
         sfx, self.sons = audio.build(self.tl, work / "efeitos.wav", self.log, self.est)
         vin = None
         if self.est.get("vinheta"):

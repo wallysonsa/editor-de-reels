@@ -351,6 +351,54 @@ def area_at(tl: dict, t: float, est: dict | None = None) -> dict:
     return {"anchor": "top", "y": 220, "maxh": 700}
 
 
+def fonte_em(tl: dict, t: float) -> dict | None:
+    """Qual bruto está na tela no tempo t do vídeo montado, e em que ponto dele.
+
+    É o que deixa a prévia do card existir ANTES do render. Antes ela dependia do
+    `base.mp4`, que só nasce renderizando — ou seja, para ver o card era preciso
+    primeiro gastar o render inteiro, que é justamente o que se queria evitar. Aqui
+    o quadro sai do take original, com o MESMO recorte 9:16 que o render vai usar,
+    então o que se vê é onde o card vai cair de verdade.
+
+    Devolve o caminho do arquivo, o tempo dentro dele, o recorte (quando há) e o
+    tamanho da fonte, para quem for recortar saber em que escala a caixa está.
+    """
+    for it in tl.get("items") or []:
+        if not (it["offset"] - 0.001 <= t < it["offset"] + it["dur"]):
+            continue
+        local = t - it["offset"]
+        base = {"src_w": it.get("src_w"), "src_h": it.get("src_h")}
+        # B-roll por cima da fala: quem está na tela é a peça de apoio, não o rosto
+        for c in it.get("cutaways") or []:
+            if c["at"] - 0.001 <= local < c["at"] + c["dur"]:
+                vel = float(c.get("vel") or 1.0)
+                return {**base, "path": c["path"], "box": None,
+                        "t": c["start"] + (local - c["at"]) * vel}
+        # take de narração/apoio: as peças entram uma depois da outra
+        if it.get("apoios"):
+            acc = 0.0
+            for pc in it["apoios"]:
+                if local < acc + pc["dur"]:
+                    vel = float(pc.get("vel") or 1.0)
+                    return {**base, "path": pc["path"], "box": None,
+                            "t": pc["start"] + (local - acc) * vel}
+                acc += pc["dur"]
+        # take em câmera: achar o trecho e o recorte daquele trecho
+        acc = 0.0
+        for i, (s, e) in enumerate(it.get("intervals") or []):
+            if local < acc + (e - s):
+                caixas = it.get("boxes") or []
+                return {**base, "path": it["path"], "t": s + (local - acc),
+                        "box": caixas[i] if i < len(caixas) else None}
+            acc += e - s
+        if it.get("intervals"):
+            s, e = it["intervals"][-1]
+            caixas = it.get("boxes") or []
+            return {**base, "path": it["path"], "t": max(s, e - 0.05),
+                    "box": caixas[-1] if caixas else None}
+    return None
+
+
 def place_cards(plan: dict, tl: dict, est: dict | None = None) -> list[dict]:
     est = est or tl.get("estilo") or {}
     words = tl["words"]

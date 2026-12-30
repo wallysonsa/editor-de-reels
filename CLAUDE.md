@@ -59,26 +59,56 @@ compara os dois e `memory.aprender` guarda a diferença em `dados/licoes.json`. 
 que saem `corta_abertura`, `card_rejeitado`, `pos_preferida` e `resumo_para_prompt`,
 que o `plan_offline` e o prompt do Claude consultam no vídeo seguinte.
 
-## Presets de legenda
+## Fonte do vídeo
 
-`config.PRESETS_LEGENDA` — a APARÊNCIA da legenda, independente do ritmo e do
-acabamento: dá para pôr legenda dinâmica num vídeo de evento. O preset escolhido fica
-em `legendas.json` → `preset`, por trabalho, e entra na assinatura, então trocar de
-preset refaz os blocos sem perder o texto corrigido à mão.
+`config.PRESETS_LEGENDA` — **três famílias e nada mais**: Montserrat, Poppins, Inter. A
+escolha fica em `legendas.json` → `preset`, por trabalho, e entra na assinatura da
+legenda **e** na `cards_signature`: a fonte vale para a legenda queimada e para o card.
+Um vídeo tem uma letra só.
 
-- **`"cor_destaque": None` significa "a cor da marca deste vídeo"** (`paleta.primaria`).
-  É o que impede um preset de entregar o mesmo vídeo para dois clientes — a régua 2.
-- **A palavra destacada sai do tempo de fala, não de uma lista.** `_destaque_idx` mede
-  segundos por letra: quem fala segura o que quer enfatizar. Sem tempo (texto corrigido
-  à mão), vale a palavra mais comprida que não seja artigo ou preposição.
-- **`texto` manda sobre `palavras`.** Corrigir a legenda muda `texto` e não mexe em
-  `palavras`; usar a lista velha escreveria o texto ANTIGO na tela e jogaria a correção
-  fora sem avisar. `_palavras_do_bloco` compara os dois e, quando não batem, parte do
-  texto corrigido.
-- **A quebra de linha conta largura, não caractere.** Com dois tamanhos no mesmo bloco,
-  contar caractere mente: uma palavra em 104 px ocupa quase o dobro de uma em 56 px.
-- A prévia recorta uma faixa de altura **fixa** (`previa_legenda.ALTURA_FAIXA`) para os
-  quatro presets: tira de altura diferente faz comparar moldura em vez de legenda.
+Antes eram quatro presets que mexiam em tamanho, cor, posição e destaque ao mesmo tempo.
+Isso disputava com o acabamento (que já decide tamanho e posição) e com a paleta (que já
+decide cor), e ainda pedia que um lojista escolhesse algo que ele não sabe nomear. Fonte
+ele olha e reconhece.
+
+- **Corpo igual não é tamanho igual.** Medida a altura da maiúscula a 72 px: Montserrat
+  dá 32, Poppins 28, Inter 37. Daí o `escala` de cada preset (1.0 / 1.14 / 0.87),
+  aplicado no fim do `captions.spec` — depois do acabamento, para o documentário
+  continuar menor que o produto em qualquer uma das três.
+- **O `bold` do Inter é `False`.** O estático que vai junto já é peso 700 e se declara
+  "Regular"; pedir negrito por cima faz o libass engordar na marra uma fonte que já é
+  grossa, e a letra borra.
+- **Uma fonte por pasta do `.ass`.** `captions.ttf_do` copia só o arquivo do preset.
+  O libass acha a família pelo nome de dentro do arquivo: deixar as três ali ao lado é
+  convidar a errada a ganhar.
+- **A conferência é da fonte DESTE trabalho** (`fonte_ok(leg)`). Com Poppins escolhida,
+  faltar o Montserrat não é motivo para o vídeo sair sem legenda.
+- As amostras da aba Legendas saem do próprio material da pessoa, numa faixa de altura
+  **fixa** (`previa_legenda.ALTURA_FAIXA`) para as três: tira de altura diferente faz
+  comparar moldura em vez de letra.
+
+O maquinário de palavra destacada (`destaque`, `_destaque_idx`, `_palavras_do_bloco`)
+continua em `captions.py` e desligado: nenhum preset o liga. Quando voltar, as regras
+são as de sempre — **`texto` manda sobre `palavras`** (corrigir a legenda muda `texto` e
+não mexe em `palavras`; usar a lista velha escreveria o texto ANTIGO na tela) e a
+**quebra de linha conta largura, não caractere** (com dois tamanhos no mesmo bloco,
+contar caractere mente).
+
+## Texto dos cards
+
+O card **acrescenta, nunca repete**: se ele diz o que está sendo falado naquele segundo,
+não está fazendo nada — a legenda já diz. As regras de copy vivem no prompt do
+`planner.py` (bloco `COPY DOS CARDS`) e valem também para o offline:
+
+- 1 a 4 palavras, sem ponto final.
+- **Abertura é gancho, não crachá.** Quem está passando o dedo não conhece a marca e não
+  para por causa dela. `plan_offline` não põe mais o nome da pasta em caixa alta no
+  título: `nome_limpo` descarta `drive-download-2026…`, e de "Infinity Labs - ProNutri"
+  fica "PRONUTRI".
+- **Número cru ganha de adjetivo.** "ABSORVE 2X MAIS" > "ALTA ABSORÇÃO".
+- **`_forte` mantém a ordem da fala.** Pôr o número na frente lia "30 TEM WHEY": trocar
+  palavra de lugar inventa uma frase que ninguém disse, e na tela isso soa a erro. O que
+  sai são as muletas do começo ("e então a gente tem aqui o…"), não a ordem.
 
 ## Estilos de vídeo
 
@@ -138,6 +168,10 @@ de estado para o mesmo fluxo seria o jeito garantido de uma discordar da outra.
 - No modo simples o botão do rodapé sai do ar. Dois botões iguais disputando a mesma
   tarefa é exatamente o que a tela veio desfazer — o mesmo motivo pelo qual a tela de
   começo já fazia do cartão inteiro o alvo do clique.
+- **Entrar no projeto é botão, no passo 3.** Era um rótulo de 9 pt grudado no pé da
+  janela ("Quero conferir antes"). Quem acabou de escolher a pasta está olhando para o
+  passo 3, não para o rodapé, e simplesmente não via que dava para conferir antes de
+  gastar o render.
 - Reabrir um trabalho tem de existir nos dois: é no simples que a pessoa menos sabe se
   virar sem isso. `_pintar_recentes` desenha a lista nas duas telas.
 
@@ -177,6 +211,13 @@ está cheio de nome de pasta e de arquivo do cliente, e isso é material de quem
 - **A checagem de atualização pergunta ao GitHub antes de olhar o disco.** Na ordem
   contrária, uma camada baixada e nunca ativada vira o teto do programa: ele anuncia a
   versão que está na pasta `codigo/`, volta, e nunca enxerga a que acabou de sair.
+- **A prévia do card não espera o render.** `timeline.fonte_em` diz qual bruto está na
+  tela no tempo `t` do vídeo montado e em que ponto dele; `preview._fundo` recorta esse
+  quadro com o MESMO `box` que o render vai usar e o card cai no mesmo pixel (medido:
+  caixa idêntica nos dois caminhos). Antes a aba Cards dizia "a prévia aparece depois do
+  primeiro render" — o contrário do que uma prévia serve para fazer. O recorte vem em
+  pixels da fonte e o quadro já veio reduzido: reescalar a caixa pela razão entre os dois
+  não é detalhe, é o que impede a prévia de mentir justamente sobre a posição.
 - **Cada cartela custa ~100 capturas de tela do Chromium**, uma por quadro, em 1080×1920 com
   transparência, e depois uma sobreposição no vídeo. Estilo que não pede texto na tela não
   gera card: `plan_mudo` devolve `cards: []` no `sem_audio`, e aí o `render_overlay` sai na

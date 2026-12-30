@@ -72,6 +72,15 @@ CARDS (motion graphics, sem legenda; o produto é o protagonista; harmônico e s
 - Textos curtos, CAIXA ALTA, sem emoji. Corrija nos cards erros de transcrição de nomes e ingredientes; registre cada correção em "correcoes" (errado como transcrito -> certo). As correções também entram na LEGENDA queimada no vídeo, então: o "certo" vai escrito como deve aparecer na tela (acentuado, maiúsculas só onde a marca usa, ex.: "NutriMax") e o "errado" pode ter várias palavras ("nutri maxi"). Corrija todo nome de marca ou produto errado na transcrição, mesmo que não vire card. Se não tiver certeza de um nome, deixe-o fora do card e explique em "observacoes".
 - Média de 1 card a cada 3-5 s. Narrações sobre B-roll também ganham cards.
 
+COPY DOS CARDS (é aqui que o vídeo prende ou perde quem está passando o dedo):
+- O card ACRESCENTA, nunca repete. Se o texto do card é o que está sendo dito naquele segundo, ele não está fazendo nada: a legenda já diz. Ponha o que a fala deixou implícito — o número, o prazo, a consequência, o nome do ativo.
+- 1 a 4 palavras. Mais que isso vira parágrafo, e ninguém lê parágrafo em vídeo vertical. Sem ponto final.
+- Abertura é gancho, não crachá. "PRONUTRI" é um crachá; "30G DE PROTEÍNA" é um gancho. Quem está passando o dedo não conhece a marca e não para por causa dela — para pelo que ganha, pelo número, pela promessa ou pela tensão. O nome da marca cabe na pílula pequena, não no título.
+- Número cru ganha de adjetivo: "ABSORVE 2X MAIS" > "ALTA ABSORÇÃO". "EM 15 DIAS" > "RÁPIDO". Se o material dá um número, ele vira card.
+- Verbo no imperativo ou no presente; nada de gerúndio nem de "nós oferecemos".
+- Proibidos por serem vazios: QUALIDADE, EXCELÊNCIA, O MELHOR, INOVAÇÃO, SOLUÇÃO COMPLETA, VEM CONFERIR, NÃO PERCA. Só use palavra dessas se ela vier com um número ou um prazo ao lado.
+- Não invente dado que o material não disse. Na dúvida entre um card fraco e nenhum card, fique sem card: tela limpa é melhor que tela com encheção.
+
 PRIORIDADES: classifique em "prioridades" TODA frase que você manteve na sequência, com o nível:
 - "abertura" (o gancho inicial), "principal" (o argumento que vende), "cta" (a chamada final) — essas NUNCA são cortadas;
 - "secundario" (benefício de apoio, informação que o vídeo sobrevive sem), "conectivo" (ligação sem conteúdo), "repeticao" (repete o que já foi dito).
@@ -205,7 +214,7 @@ def plan_mudo_claude(job_dir: Path, job_name: str, an: dict, log=print,
         plan["paleta"] = {"primaria": pal["primaria"], "secundaria": pal["secundaria"]}
     # no Sem áudio o plan_mudo já devolve sem cartela, e é para continuar assim
     if plan["cards"]:
-        plan["cards"][0]["titulo"] = (bruto.get("titulo") or "").strip() or job_name
+        plan["cards"][0]["titulo"] = (bruto.get("titulo") or "").strip() or nome_limpo(job_name)
         plan["cards"][0]["subtitulo"] = (bruto.get("subtitulo") or "").strip()
         if not (bruto.get("titulo") or "").strip():
             plan["cards"] = []      # o Claude não soube o que escrever: melhor sem cartela
@@ -390,6 +399,66 @@ def dominant_colors(an: dict) -> tuple[str, str]:
     return hx(c), hx(dark)
 
 
+# ---------------------------------------------------------------- copy dos cards
+# Palavras que ocupam a tela sem dizer nada. Sem um número ou um prazo do lado, um
+# card feito só delas é tela gasta: quem está passando o dedo não para por "qualidade".
+VAZIAS = {"qualidade", "excelencia", "excelência", "melhor", "inovacao", "inovação",
+          "solucao", "solução", "completa", "completo", "confira", "conferir", "perca",
+          "incrivel", "incrível", "otimo", "ótimo", "top", "demais", "muito", "bem"}
+# artigos, preposições e muletas: nunca são o miolo de um carimbo
+FRACAS = {"a", "o", "as", "os", "um", "uma", "de", "do", "da", "dos", "das", "em", "no",
+          "na", "nos", "nas", "por", "para", "pra", "com", "sem", "que", "e", "ou", "se",
+          "ja", "já", "aqui", "ai", "aí", "la", "lá", "voce", "você", "gente", "entao",
+          "então", "tipo", "assim", "ta", "tá", "eh", "é", "ser", "esta", "está", "isso",
+          "esse", "essa", "este", "esta", "mais", "mas", "tambem", "também", "tem",
+          "temos", "aqui", "ali", "agora", "hoje", "olha", "ó", "pessoal", "galera"}
+
+
+def _palavras(texto: str) -> list[str]:
+    return [w for w in re.findall(r"[\wÀ-ÿ%+\-]+", texto or "") if w]
+
+
+def nome_limpo(nome: str) -> str:
+    """O nome da pasta virando título só quando ele ainda é um nome.
+
+    A pasta costuma ser "drive-download-20261207T132435Z-1-001" ou
+    "Infinity Labs - ProNutri". A primeira não é título de nada; a segunda tem um
+    cliente e um produto, e o produto é o que interessa na tela.
+    """
+    n = (nome or "").strip()
+    if re.fullmatch(r"[\w\-]*(download|drive|video|videos|brutos|takes|novo|pasta)[\w\-]*", n, re.I) \
+            or re.search(r"\d{8}T\d{6}", n):
+        return ""
+    if " - " in n:
+        n = n.split(" - ")[-1].strip()
+    return " ".join(n.upper().split())[:28]
+
+
+def _forte(texto: str, n: int = 3) -> str:
+    """As n palavras com peso da frase, para um carimbo.
+
+    Pegar as primeiras palavras da frase dava carimbo de "E ENTÃO A GENTE": o começo
+    de uma fala é quase sempre muleta. O que vale é o que sobra depois de tirá-las.
+    """
+    ws, vistas = [], set()
+    for w in _palavras(texto):
+        if w.lower() in FRACAS or w.lower() in vistas:
+            continue
+        vistas.add(w.lower())
+        ws.append(w)
+    # a ORDEM é a da fala. Pôr o número na frente lia "30 TEM WHEY": trocar palavra de
+    # lugar inventa uma frase que ninguém disse, e na tela isso soa a erro.
+    return " ".join(ws[:n]).upper().strip(".,!?;:") or " ".join(_palavras(texto)[:n]).upper()
+
+
+def _gancho(f: dict) -> str:
+    """A pílula pequena da cartela de abertura: um número da fala, se houver."""
+    for w in _palavras(f.get("texto", "")):
+        if re.search(r"\d", w):
+            return w.upper()[:14]
+    return ""
+
+
 def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
     takes = an["takes"]
     allf = [(t, f) for t in takes for f in t["frases"]]
@@ -426,7 +495,8 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
         f0 = kept[0][1]
         tipo0 = "cartela" if doc else "titulo"
         if not memory.card_rejeitado(tipo0):
-            cards.append(_card(tipo0, f0, f0["words"][0]["w"], titulo=job_name.upper()))
+            cards.append(_card(tipo0, f0, f0["words"][0]["w"], titulo=nome_limpo(job_name),
+                               pilula=_gancho(f0)))
     # No Evento o modo offline fica só na cartela de abertura: carimbo de "GRÁTIS"
     # e selo de "ZERO AÇÚCAR" não têm o que fazer num vídeo de evento.
     rules = [] if doc else [
@@ -445,7 +515,7 @@ def plan_offline(job_name: str, an: dict, est: dict | None = None) -> dict:
                 itens = [("ZERO " + x.upper()) for x in re.findall(r"zero\s+(\w+)", txt)]
                 cards.append(_card("selos", f, w, itens=itens))
             elif tipo == "carimbo" and label is None:
-                cards.append(_card("carimbo", f, w, titulo=" ".join(f["texto"].upper().split()[:4]).strip(".,!")))
+                cards.append(_card("carimbo", f, w, titulo=_forte(f["texto"], 3)))
             else:
                 cards.append(_card(tipo, f, w, pilula=label, titulo=label if tipo == "carimbo" else ""))
             break

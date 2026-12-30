@@ -17,6 +17,8 @@ deve revisá-la quando mudar `requisitos.txt` ou o que o `empacotar\gerar.ps1` b
 | Chromium | via Playwright | BSD-3-Clause e licenças de seus próprios terceiros | [chromium.org](https://chromium.googlesource.com/chromium/src/+/main/LICENSE) |
 | Modelo Whisper `medium` (convertido) | Systran/faster-whisper-medium | MIT | [Hugging Face](https://huggingface.co/Systran/faster-whisper-medium) |
 | Montserrat | — | SIL Open Font License 1.1 | [editor_reels/assets/fonts/LICENSE](editor_reels/assets/fonts/LICENSE) |
+| Poppins | — | SIL Open Font License 1.1 | [editor_reels/assets/fonts/LICENSE-Poppins.txt](editor_reels/assets/fonts/LICENSE-Poppins.txt) |
+| Inter | — | SIL Open Font License 1.1 | [editor_reels/assets/fonts/LICENSE-Inter.txt](editor_reels/assets/fonts/LICENSE-Inter.txt) |
 
 ## Bibliotecas Python
 

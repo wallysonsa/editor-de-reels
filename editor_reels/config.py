@@ -126,7 +126,7 @@ ESTILOS = {
         "min_zoom_switch": 0.5,
         "broll_cada": (1.6, 2.6),
         "zoom_fala": 1.10,
-        "preset_legenda": "dinamica",
+        "preset_legenda": None,
         "card_in": 0.18,
         "card_out": 0.14,
         "dur_max": None,
@@ -360,10 +360,10 @@ LEGENDA_DUR_MAX = 3.2            # duração máxima de um bloco
 LEGENDA_ANTES = 0.08             # entra um pouco antes da palavra
 LEGENDA_DEPOIS = 0.12            # e sai um pouco depois
 
-# ------------------------------------------------------------------ presets de legenda
-# Jeitos de escrever a legenda na tela. O estilo do vídeo (ESTILOS/TIPOS) continua
-# mandando no RITMO; o preset manda na APARÊNCIA, e são coisas independentes: dá
-# para pôr legenda dinâmica num vídeo de evento.
+# ------------------------------------------------------------------ fonte do vídeo
+# O estilo do vídeo (ESTILOS/TIPOS) manda no RITMO e no tamanho da legenda; o preset
+# manda só na FAMÍLIA, e são coisas independentes: dá para pôr Poppins num vídeo de
+# evento sem que ele deixe de ser documentário.
 #
 # Os números de "dinamica" saíram da medição de vídeos de referência (TikTok, 576p):
 # palavra destacada 1,6x a 1,9x maior que as vizinhas, caixa baixa, contorno fino,
@@ -373,55 +373,46 @@ LEGENDA_DEPOIS = 0.12            # e sai um pouco depois
 #
 # "cor_destaque": None significa "use a cor da marca deste vídeo" (paleta.primaria).
 # É o que faz o mesmo preset não entregar dois vídeos iguais para clientes diferentes.
+# A APARÊNCIA da legenda é a FONTE, e só ela: três famílias, e nada mais.
+#
+# Antes eram quatro presets que mudavam tamanho, cor, posição e destaque ao mesmo
+# tempo. Isso disputava com o acabamento (que já decide tamanho e posição) e com a
+# paleta (que já decide cor), e ainda pedia que quem usa escolhesse uma coisa que
+# não sabe nomear. Fonte, sim: a pessoa olha e reconhece.
+#
+# `escala` existe porque corpo igual não é tamanho igual: medida a altura da
+# maiúscula a 72px, Montserrat dá 32px, Poppins 28 e Inter 37. Sem corrigir, trocar
+# de fonte encolhia ou inchava a legenda sem ninguém ter pedido.
+# O que cada preset traz é a família e o arquivo. `bold` existe porque o estático do
+# Inter que vai junto já é peso 700 e se declara "Regular": pedir negrito por cima
+# faz o libass engordar na marra uma fonte que já é grossa, e a letra borra.
 PRESETS_LEGENDA = {
-    "classica": {
-        "nome": "Clássica",
-        "descricao": "branca no rodapé, com contorno. A de sempre.",
-        # tudo vazio: vale o PADRAO de captions.py
+    "montserrat": {
+        "nome": "Montserrat",
+        "descricao": "geométrica e firme, com bastante presença. A de sempre.",
+        "familia": "Montserrat",
+        "ttf": "Montserrat-Bold.ttf",
+        "web": "Montserrat",
     },
-    "dinamica": {
-        "nome": "Dinâmica",
-        "descricao": "palavra-chave grande e na cor da marca, no meio da tela.",
-        "tam": 56,
-        "destaque": True,            # liga a palavra ampliada dentro do bloco
-        "tam_destaque": 104,
-        "cor": "#FFFFFF",
-        "cor_destaque": None,        # None = cor da marca
-        "contorno": 2,
-        "sombra": 2,
-        "caixa_alta": False,
-        "margem_y": 700,             # do rodapé: põe o bloco no meio da tela
-        "margem_x": 70,
-        "max_chars": 20,
-        "max_linhas": 2,
-        "max_palavras": 4,
-        "gap": 0.30,
-        "dur_max": 2.0,
+    "poppins": {
+        "nome": "Poppins",
+        "descricao": "redonda e aberta, de ar mais amigável.",
+        "familia": "Poppins",
+        "escala": 1.14,
+        "ttf": "Poppins-Bold.ttf",
+        "web": "Poppins",
     },
-    "limpa": {
-        "nome": "Limpa",
-        "descricao": "uma linha pequena, sem contorno e sem destaque.",
-        "tam": 46,
-        "cor": "#FFFFFF",
-        "contorno": 0,
-        "sombra": 2,
-        "caixa_alta": False,
-        "margem_y": 660,
-        "max_chars": 28,
-        "max_linhas": 1,
-        "max_palavras": 5,
-        "gap": 0.35,
-        "dur_max": 2.6,
-    },
-    "documentario": {
-        "nome": "Documentário",
-        "descricao": "menor e mais acima, fora dos botões do Instagram.",
-        # os mesmos números que o acabamento de evento já usava
-        "tam": 58, "margem_y": 445, "margem_x": 90, "contorno": 7, "sombra": 0,
-        "max_chars": 22, "max_palavras": 5, "gap": 0.40, "depois": 0.28, "dur_max": 3.6,
+    "inter": {
+        "nome": "Inter",
+        "descricao": "seca e neutra, desenhada para ler em tela pequena.",
+        "familia": "Inter",
+        "escala": 0.87,
+        "ttf": "Inter-Bold.ttf",
+        "web": "Inter",
+        "bold": False,
     },
 }
-PRESET_LEGENDA_PADRAO = "classica"
+PRESET_LEGENDA_PADRAO = "montserrat"
 
 # Frase de exemplo da prévia, quando o trabalho ainda não tem legenda nenhuma.
 PREVIA_FRASE = "esse é o resultado que você procura"
